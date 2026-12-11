@@ -82,7 +82,7 @@ export default function IngredientsPage() {
                   </span>
                 </TableCell>
                 <TableCell>{ing.minStock}</TableCell>
-                <TableCell>{ing.supplier || '—'}</TableCell>
+                <TableCell>{ing.supplier?.name || '—'}</TableCell>
                 <TableCell>
                   <Badge variant={ing.isActive ? 'default' : 'secondary'}>
                     {ing.isActive ? 'Ativo' : 'Inativo'}

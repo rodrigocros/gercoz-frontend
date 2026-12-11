@@ -8,9 +8,22 @@ export interface Ingredient {
   costPrice: number;
   stock: number;
   minStock: number;
-  supplier?: string;
+  supplierId?: string | null;
+  supplier?: { id: string; name: string } | null;
+  purchaseCount?: number;
   isActive: boolean;
   priceHistory?: { price: number; changedAt: string }[];
+}
+
+export interface PriceHistoryEntry {
+  id: string;
+  ingredientId: string;
+  supplierId?: string | null;
+  price: number;
+  changedAt: string;
+  changedBy?: string | null;
+  supplier?: { id: string; name: string } | null;
+  user?: { id: string; name: string } | null;
 }
 
 export const useIngredients = (params?: { isActive?: boolean; name?: string }) =>
@@ -23,6 +36,13 @@ export const useIngredient = (id: string) =>
   useQuery({
     queryKey: ['ingredients', id],
     queryFn: () => api.get(`/ingredients/${id}`).then((r) => r.data),
+    enabled: !!id,
+  });
+
+export const useIngredientPriceHistory = (id: string) =>
+  useQuery<PriceHistoryEntry[]>({
+    queryKey: ['ingredient-price-history', id],
+    queryFn: () => api.get(`/ingredients/${id}/price-history`).then((r) => r.data),
     enabled: !!id,
   });
 

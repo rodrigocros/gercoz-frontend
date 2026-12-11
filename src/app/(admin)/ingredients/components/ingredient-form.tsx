@@ -2,8 +2,11 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import Link from 'next/link';
 import { useCreateIngredient, useUpdateIngredient } from '@/hooks/use-ingredients';
 import type { Ingredient } from '@/hooks/use-ingredients';
+import { useSuppliers } from '@/hooks/use-suppliers';
+import type { Supplier } from '@/hooks/use-suppliers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,7 +24,7 @@ const schema = z.object({
   costPrice: z.coerce.number().min(0, 'Custo deve ser positivo'),
   stock: z.coerce.number().min(0),
   minStock: z.coerce.number().min(0),
-  supplier: z.string().optional(),
+  supplierId: z.string().optional(),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -34,6 +37,7 @@ interface Props {
 export default function IngredientForm({ ingredient, onSuccess }: Props) {
   const create = useCreateIngredient();
   const update = useUpdateIngredient();
+  const { data: suppliersData } = useSuppliers();
 
   const {
     register,
@@ -49,9 +53,18 @@ export default function IngredientForm({ ingredient, onSuccess }: Props) {
       costPrice: ingredient?.costPrice ?? 0,
       stock: ingredient?.stock ?? 0,
       minStock: ingredient?.minStock ?? 0,
-      supplier: ingredient?.supplier ?? '',
+      supplierId: ingredient?.supplierId ?? '',
     },
   });
+
+  const suppliers = (suppliersData ?? []) as Supplier[];
+  const filteredSuppliers = suppliers.filter(
+    (s) => s.isActive || s.id === ingredient?.supplierId,
+  );
+  const supplierItems = [
+    { label: 'Sem fornecedor', value: '' },
+    ...filteredSuppliers.map((s) => ({ label: s.name, value: s.id })),
+  ];
 
   const onSubmit = async (data: FormData) => {
     if (ingredient) {
@@ -75,12 +88,13 @@ export default function IngredientForm({ ingredient, onSuccess }: Props) {
       </div>
 
       <div>
-        <Label>Unidade</Label>
+        <Label htmlFor="unit">Unidade</Label>
         <Select
-          defaultValue={watch('unit')}
+          value={watch('unit')}
           onValueChange={(v) => setValue('unit', v as FormData['unit'])}
+          disabled={!!ingredient?.purchaseCount}
         >
-          <SelectTrigger>
+          <SelectTrigger id="unit">
             <SelectValue placeholder="Selecione" />
           </SelectTrigger>
           <SelectContent>
@@ -91,6 +105,11 @@ export default function IngredientForm({ ingredient, onSuccess }: Props) {
             ))}
           </SelectContent>
         </Select>
+        {!!ingredient?.purchaseCount && (
+          <p className="text-xs text-muted-foreground">
+            Não é possível alterar a unidade após registrar compras
+          </p>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-4">
@@ -102,8 +121,29 @@ export default function IngredientForm({ ingredient, onSuccess }: Props) {
           )}
         </div>
         <div>
-          <Label htmlFor="supplier">Fornecedor</Label>
-          <Input id="supplier" {...register('supplier')} />
+          <div className="flex items-center justify-between">
+            <Label htmlFor="supplier">Fornecedor</Label>
+            <Link href="/suppliers" aria-label="Cadastrar fornecedor">
+              +
+            </Link>
+          </div>
+          <Select
+            items={supplierItems}
+            value={watch('supplierId') || null}
+            onValueChange={(v) => setValue('supplierId', (v as string) ?? '')}
+          >
+            <SelectTrigger id="supplier" className="w-full">
+              <SelectValue placeholder="Sem fornecedor" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">Sem fornecedor</SelectItem>
+              {filteredSuppliers.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
