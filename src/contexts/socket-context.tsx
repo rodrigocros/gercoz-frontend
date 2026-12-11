@@ -1,6 +1,7 @@
 'use client';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { API_URL } from '@/lib/api';
 
 const SocketContext = createContext<Socket | null>(null);
 
@@ -10,7 +11,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const token =
       typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
-    const s = io('http://localhost:3001', {
+    const s = io(API_URL, {
       auth: { token },
       autoConnect: true,
     });

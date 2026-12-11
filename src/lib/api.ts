@@ -1,7 +1,9 @@
 import axios from 'axios';
 
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+
 export const api = axios.create({
-  baseURL: 'http://localhost:3001',
+  baseURL: API_URL,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -26,7 +28,7 @@ api.interceptors.response.use(
         return Promise.reject(error);
       }
       try {
-        const { data } = await axios.post('http://localhost:3001/auth/refresh', {
+        const { data } = await axios.post(`${API_URL}/auth/refresh`, {
           token: refreshToken,
         });
         localStorage.setItem('accessToken', data.accessToken);
