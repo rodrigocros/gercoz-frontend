@@ -13,8 +13,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import IngredientForm from './components/ingredient-form';
+import PurchaseForm from './components/purchase-form';
 import PriceHistoryChart from './components/price-history-chart';
 
 export default function IngredientsPage() {
@@ -23,6 +24,7 @@ export default function IngredientsPage() {
   const [editing, setEditing] = useState<Ingredient | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [historyFor, setHistoryFor] = useState<Ingredient | null>(null);
+  const [purchaseFor, setPurchaseFor] = useState<Ingredient | null>(null);
   const deleteIngredient = useDeleteIngredient();
 
   const filtered = ingredients.filter((i: Ingredient) =>
@@ -109,6 +111,13 @@ export default function IngredientsPage() {
                     </Button>
                     <Button
                       size="sm"
+                      variant="outline"
+                      onClick={() => setPurchaseFor(ing)}
+                    >
+                      Registrar Compra
+                    </Button>
+                    <Button
+                      size="sm"
                       variant="destructive"
                       onClick={() => deleteIngredient.mutate(ing.id)}
                     >
@@ -140,6 +149,20 @@ export default function IngredientsPage() {
             />
           ) : (
             <p className="text-gray-500 text-sm p-4">Sem histórico de preço.</p>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!purchaseFor} onOpenChange={(o) => !o && setPurchaseFor(null)}>
+        <DialogContent className="max-w-lg">
+          {purchaseFor && (
+            <>
+              <DialogTitle>Registrar Compra — {purchaseFor.name}</DialogTitle>
+              <PurchaseForm
+                ingredient={purchaseFor}
+                onSuccess={() => setPurchaseFor(null)}
+              />
+            </>
           )}
         </DialogContent>
       </Dialog>
