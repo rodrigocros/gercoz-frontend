@@ -57,7 +57,11 @@ const MONTH_LABELS = [
 
 const ALL = 'all';
 
-const fmtBRL = (value: number) => `R$ ${value.toFixed(2)}`;
+const fmtBRL = (value: number) =>
+  value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+const fmtAxisBRL = (value: number) =>
+  `R$ ${value.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}`;
 
 interface Props {
   purchases: Purchase[];
@@ -214,13 +218,13 @@ export default function PurchaseHistory({ purchases, unit, onDelete }: Props) {
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                   <YAxis
-                    tickFormatter={(v) => `R$${v.toFixed(2)}`}
+                    tickFormatter={(v) => fmtAxisBRL(v)}
                     tick={{ fontSize: 11 }}
                     width={60}
                   />
                   <Tooltip
                     formatter={(value) => [
-                      `R$ ${Number(value).toFixed(2)}`,
+                      fmtBRL(Number(value)),
                       'Gasto',
                     ]}
                   />
@@ -236,13 +240,13 @@ export default function PurchaseHistory({ purchases, unit, onDelete }: Props) {
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="name" tick={{ fontSize: 11 }} />
                   <YAxis
-                    tickFormatter={(v) => `R$${v.toFixed(2)}`}
+                    tickFormatter={(v) => fmtAxisBRL(v)}
                     tick={{ fontSize: 11 }}
                     width={60}
                   />
                   <Tooltip
                     formatter={(value) => [
-                      `R$ ${Number(value).toFixed(2)}`,
+                      fmtBRL(Number(value)),
                       'Gasto',
                     ]}
                   />
@@ -258,13 +262,13 @@ export default function PurchaseHistory({ purchases, unit, onDelete }: Props) {
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                   <YAxis
-                    tickFormatter={(v) => `R$${v.toFixed(2)}`}
+                    tickFormatter={(v) => fmtAxisBRL(v)}
                     tick={{ fontSize: 11 }}
                     width={60}
                   />
                   <Tooltip
                     formatter={(value, name) => [
-                      `R$ ${Number(value).toFixed(2)}`,
+                      fmtBRL(Number(value)),
                       name ?? 'Preço',
                     ]}
                   />

@@ -52,6 +52,12 @@ const MONTH_LABELS = [
 
 const ALL = 'all';
 
+const formatBRL = (value: number) =>
+  value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+const formatAxisBRL = (value: number) =>
+  `R$ ${value.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}`;
+
 interface Props {
   history: PriceHistoryPoint[];
   ingredientName: string;
@@ -159,13 +165,13 @@ export default function PriceHistoryChart({ history, ingredientName }: Props) {
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                 <YAxis
-                  tickFormatter={(v) => `R$${v.toFixed(2)}`}
+                  tickFormatter={(v) => formatAxisBRL(v)}
                   tick={{ fontSize: 11 }}
                   width={60}
                 />
                 <Tooltip
                   formatter={(value, name) => [
-                    `R$ ${Number(value).toFixed(2)}`,
+                    formatBRL(Number(value)),
                     name ?? 'Preço',
                   ]}
                 />
@@ -198,7 +204,7 @@ export default function PriceHistoryChart({ history, ingredientName }: Props) {
                     <TableCell>
                       {format(new Date(h.changedAt), 'dd/MM/yyyy')}
                     </TableCell>
-                    <TableCell>R$ {h.price.toFixed(2)}</TableCell>
+                    <TableCell>{formatBRL(h.price)}</TableCell>
                     <TableCell>{h.supplier?.name ?? NO_SUPPLIER_LABEL}</TableCell>
                   </TableRow>
                 ))}

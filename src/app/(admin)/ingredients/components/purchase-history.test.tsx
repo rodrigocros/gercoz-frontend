@@ -52,9 +52,9 @@ describe('PurchaseHistory', () => {
     expect(screen.getByText('Nº de compras')).toBeInTheDocument();
     expect(screen.getByText('Ticket médio')).toBeInTheDocument();
 
-    expect(screen.getByText('R$ 110.00')).toBeInTheDocument();
+    expect(screen.getByText('R$ 110,00')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText('R$ 55.00')).toBeInTheDocument();
+    expect(screen.getByText('R$ 55,00')).toBeInTheDocument();
 
     expect(screen.getAllByText('Fornecedor A').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Fornecedor B').length).toBeGreaterThan(0);

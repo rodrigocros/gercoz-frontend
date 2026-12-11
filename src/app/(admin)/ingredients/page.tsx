@@ -158,7 +158,7 @@ export default function IngredientsPage() {
                       variant="outline"
                       onClick={() => setHistoryFor(ing)}
                     >
-                      Histórico
+                      Histórico de Preço
                     </Button>
                     <Button
                       size="sm"
