@@ -1,0 +1,96 @@
+import { render, screen, fireEvent } from '@testing-library/react';
+import SuppliersPage from './page';
+import { useSuppliers, useDeleteSupplier } from '@/hooks/use-suppliers';
+
+jest.mock('@/hooks/use-suppliers', () => ({
+  useSuppliers: jest.fn(),
+  useDeleteSupplier: jest.fn(),
+}));
+
+jest.mock('./components/supplier-form', () => ({
+  __esModule: true,
+  default: () =>
+    require('react').createElement('div', { 'data-testid': 'supplier-form' }),
+}));
+
+const mockMutate = jest.fn();
+
+const suppliers = [
+  {
+    id: '1',
+    name: 'Fornecedor A',
+    contactName: 'Ana Souza',
+    phone: '(11) 99999-0000',
+    city: 'Campinas',
+    state: 'SP',
+    isActive: true,
+    country: 'Brasil',
+  },
+  {
+    id: '2',
+    name: 'Fornecedor B',
+    isActive: false,
+    country: 'Brasil',
+  },
+];
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  (useSuppliers as jest.Mock).mockReturnValue({
+    data: suppliers,
+    isLoading: false,
+  });
+  (useDeleteSupplier as jest.Mock).mockReturnValue({ mutate: mockMutate });
+});
+
+describe('SuppliersPage', () => {
+  it('renderiza colunas e linhas com nome, contato, telefone, cidade/UF e status', () => {
+    render(<SuppliersPage />);
+
+    expect(screen.getByText('Nome')).toBeInTheDocument();
+    expect(screen.getByText('Contato')).toBeInTheDocument();
+    expect(screen.getByText('Telefone')).toBeInTheDocument();
+    expect(screen.getByText('Cidade/UF')).toBeInTheDocument();
+    expect(screen.getByText('Status')).toBeInTheDocument();
+    expect(screen.getByText('Ações')).toBeInTheDocument();
+
+    expect(screen.getByText('Fornecedor A')).toBeInTheDocument();
+    expect(screen.getByText('Ana Souza')).toBeInTheDocument();
+    expect(screen.getByText('(11) 99999-0000')).toBeInTheDocument();
+    expect(screen.getByText('Campinas/SP')).toBeInTheDocument();
+    expect(screen.getByText('Ativo')).toBeInTheDocument();
+
+    expect(screen.getByText('Fornecedor B')).toBeInTheDocument();
+    expect(screen.getByText('—/—')).toBeInTheDocument();
+    expect(screen.getByText('Inativo')).toBeInTheDocument();
+  });
+
+  it('filtra por nome ao digitar na busca', () => {
+    render(<SuppliersPage />);
+
+    fireEvent.change(screen.getByPlaceholderText('Buscar...'), {
+      target: { value: 'Fornecedor B' },
+    });
+
+    expect(screen.getByText('Fornecedor B')).toBeInTheDocument();
+    expect(screen.queryByText('Fornecedor A')).not.toBeInTheDocument();
+  });
+
+  it('abre o modal ao clicar em Novo Fornecedor', () => {
+    render(<SuppliersPage />);
+
+    expect(screen.queryByTestId('supplier-form')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /novo fornecedor/i }));
+
+    expect(screen.getByTestId('supplier-form')).toBeInTheDocument();
+  });
+
+  it('chama a mutação de exclusão ao clicar em Desativar', () => {
+    render(<SuppliersPage />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /desativar/i })[0]);
+
+    expect(mockMutate).toHaveBeenCalledWith('1');
+  });
+});

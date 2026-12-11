@@ -40,6 +40,7 @@ describe('ModulosPage', () => {
     expect(screen.getByText('Dashboard')).toBeInTheDocument();
     expect(screen.getByText('Produtos')).toBeInTheDocument();
     expect(screen.getByText('Ingredientes')).toBeInTheDocument();
+    expect(screen.getByText('Fornecedor')).toBeInTheDocument();
   });
 
   it('shows correct modules for CASHIER', () => {
@@ -47,6 +48,7 @@ describe('ModulosPage', () => {
     expect(screen.getByText('PDV')).toBeInTheDocument();
     expect(screen.getByText('Pedidos')).toBeInTheDocument();
     expect(screen.getByText('Cardápio')).toBeInTheDocument();
+    expect(screen.queryByText('Fornecedor')).not.toBeInTheDocument();
   });
 
   it('shows correct modules for COOK', () => {
