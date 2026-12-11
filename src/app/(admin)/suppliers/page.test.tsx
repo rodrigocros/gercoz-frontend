@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import SuppliersPage from './page';
 import { useSuppliers, useDeleteSupplier } from '@/hooks/use-suppliers';
@@ -10,7 +11,7 @@ jest.mock('@/hooks/use-suppliers', () => ({
 jest.mock('./components/supplier-form', () => ({
   __esModule: true,
   default: () =>
-    require('react').createElement('div', { 'data-testid': 'supplier-form' }),
+    React.createElement('div', { 'data-testid': 'supplier-form' }),
 }));
 
 const mockMutate = jest.fn();
