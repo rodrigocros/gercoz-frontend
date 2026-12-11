@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "jest --watchAll=false"
+    "test": "jest --watchAll=false",
+    "generate:locations": "node scripts/generate-brazil-locations.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
