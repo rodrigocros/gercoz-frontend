@@ -1,6 +1,10 @@
 'use client';
 import { useState } from 'react';
-import { useIngredients, useDeleteIngredient } from '@/hooks/use-ingredients';
+import {
+  useIngredients,
+  useDeleteIngredient,
+  useIngredientPriceHistory,
+} from '@/hooks/use-ingredients';
 import type { Ingredient } from '@/hooks/use-ingredients';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +21,27 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import IngredientForm from './components/ingredient-form';
 import PurchaseForm from './components/purchase-form';
 import PriceHistoryChart from './components/price-history-chart';
+
+function PriceHistoryDialogContent({
+  ingredientId,
+  ingredientName,
+}: {
+  ingredientId: string;
+  ingredientName: string;
+}) {
+  const { data: history, isLoading } = useIngredientPriceHistory(ingredientId);
+
+  if (isLoading) {
+    return <p className="text-gray-500 text-sm p-4">Carregando...</p>;
+  }
+
+  return (
+    <PriceHistoryChart
+      history={history ?? []}
+      ingredientName={ingredientName}
+    />
+  );
+}
 
 export default function IngredientsPage() {
   const [search, setSearch] = useState('');
@@ -142,13 +167,11 @@ export default function IngredientsPage() {
 
       <Dialog open={!!historyFor} onOpenChange={(o) => !o && setHistoryFor(null)}>
         <DialogContent className="max-w-lg">
-          {historyFor?.priceHistory && historyFor.priceHistory.length > 0 ? (
-            <PriceHistoryChart
-              history={historyFor.priceHistory}
+          {historyFor && (
+            <PriceHistoryDialogContent
+              ingredientId={historyFor.id}
               ingredientName={historyFor.name}
             />
-          ) : (
-            <p className="text-gray-500 text-sm p-4">Sem histórico de preço.</p>
           )}
         </DialogContent>
       </Dialog>
