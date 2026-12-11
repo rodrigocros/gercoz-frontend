@@ -21,6 +21,8 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import IngredientForm from './components/ingredient-form';
 import PurchaseForm from './components/purchase-form';
 import PriceHistoryChart from './components/price-history-chart';
+import PurchaseHistory from './components/purchase-history';
+import { useIngredientPurchases, useDeletePurchase } from '@/hooks/use-purchases';
 
 function PriceHistoryDialogContent({
   ingredientId,
@@ -43,6 +45,29 @@ function PriceHistoryDialogContent({
   );
 }
 
+function PurchaseHistoryDialogContent({
+  ingredientId,
+  unit,
+}: {
+  ingredientId: string;
+  unit: string;
+}) {
+  const { data: purchases, isLoading } = useIngredientPurchases(ingredientId);
+  const deletePurchase = useDeletePurchase(ingredientId);
+
+  if (isLoading) {
+    return <p className="text-gray-500 text-sm p-4">Carregando...</p>;
+  }
+
+  return (
+    <PurchaseHistory
+      purchases={purchases ?? []}
+      unit={unit}
+      onDelete={(id) => deletePurchase.mutate(id)}
+    />
+  );
+}
+
 export default function IngredientsPage() {
   const [search, setSearch] = useState('');
   const { data: ingredients = [], isLoading } = useIngredients();
@@ -50,6 +75,7 @@ export default function IngredientsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [historyFor, setHistoryFor] = useState<Ingredient | null>(null);
   const [purchaseFor, setPurchaseFor] = useState<Ingredient | null>(null);
+  const [purchaseHistoryFor, setPurchaseHistoryFor] = useState<Ingredient | null>(null);
   const deleteIngredient = useDeleteIngredient();
 
   const filtered = ingredients.filter((i: Ingredient) =>
@@ -143,6 +169,13 @@ export default function IngredientsPage() {
                     </Button>
                     <Button
                       size="sm"
+                      variant="outline"
+                      onClick={() => setPurchaseHistoryFor(ing)}
+                    >
+                      Histórico de Compras
+                    </Button>
+                    <Button
+                      size="sm"
                       variant="destructive"
                       onClick={() => deleteIngredient.mutate(ing.id)}
                     >
@@ -186,6 +219,20 @@ export default function IngredientsPage() {
                 onSuccess={() => setPurchaseFor(null)}
               />
             </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!purchaseHistoryFor}
+        onOpenChange={(o) => !o && setPurchaseHistoryFor(null)}
+      >
+        <DialogContent className="max-w-3xl">
+          {purchaseHistoryFor && (
+            <PurchaseHistoryDialogContent
+              ingredientId={purchaseHistoryFor.id}
+              unit={purchaseHistoryFor.unit}
+            />
           )}
         </DialogContent>
       </Dialog>
