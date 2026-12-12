@@ -72,7 +72,7 @@ export const useUpdateTechnicalSheet = () => {
     mutationFn: ({
       id,
       ...data
-    }: Partial<CreateTechnicalSheetInput> & { id: string }) =>
+    }: Partial<Omit<CreateTechnicalSheetInput, 'revision'>> & { id: string }) =>
       api.patch(`/technical-sheets/${id}`, data).then((r) => r.data),
     onSuccess: () => invalidateTechnicalSheets(qc),
   });

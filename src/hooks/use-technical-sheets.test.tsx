@@ -7,6 +7,8 @@ import {
   useTechnicalSheetRevisions,
   useTechnicalSheetRevision,
   useCreateTechnicalSheet,
+  useUpdateTechnicalSheet,
+  useCreateRevision,
   useUpdateRevision,
   useSubmitRevision,
   useApproveRevision,
@@ -72,6 +74,26 @@ describe('use-technical-sheets (escrita)', () => {
     const { result } = renderHook(() => useCreateTechnicalSheet(), { wrapper: qcWrapper(qc) });
     await result.current.mutateAsync({ code: 'PROT-002', name: 'Molho', revision: {} });
     expect(api.post).toHaveBeenCalledWith('/technical-sheets', { code: 'PROT-002', name: 'Molho', revision: {} });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['technical-sheets'] });
+  });
+
+  it('atualiza dados da ficha sem enviar a revisão', async () => {
+    const qc = new QueryClient();
+    const invalidateSpy = jest.spyOn(qc, 'invalidateQueries');
+    (api.patch as jest.Mock).mockResolvedValueOnce({ data: { id: 's1', name: 'Novo nome' } });
+    const { result } = renderHook(() => useUpdateTechnicalSheet(), { wrapper: qcWrapper(qc) });
+    await result.current.mutateAsync({ id: 's1', name: 'Novo nome' });
+    expect(api.patch).toHaveBeenCalledWith('/technical-sheets/s1', { name: 'Novo nome' });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['technical-sheets'] });
+  });
+
+  it('cria revisão e invalida a ficha', async () => {
+    const qc = new QueryClient();
+    const invalidateSpy = jest.spyOn(qc, 'invalidateQueries');
+    (api.post as jest.Mock).mockResolvedValueOnce({ data: { id: 'r2' } });
+    const { result } = renderHook(() => useCreateRevision(), { wrapper: qcWrapper(qc) });
+    await result.current.mutateAsync({ sheetId: 's1', plannedPortions: 24 });
+    expect(api.post).toHaveBeenCalledWith('/technical-sheets/s1/revisions', { plannedPortions: 24 });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['technical-sheets'] });
   });
 
