@@ -98,6 +98,10 @@ export default function NewLotForm() {
       delete next[errorKey];
       return next;
     });
+    if (field === 'portions' || field === 'weight') {
+      setPreviewResult(null);
+      setPreviewError(null);
+    }
   };
 
   const setRevision = (revisionId: string) => {
@@ -117,16 +121,34 @@ export default function NewLotForm() {
     setApiError(null);
     setPreviewError(null);
 
-    const input: ProductionPreviewInput =
-      values.targetMode === 'portions'
-        ? {
-            revisionId: values.sheetRevisionId,
-            plannedPortions: Number(values.portions.trim()),
-          }
-        : {
-            revisionId: values.sheetRevisionId,
-            plannedWeight: parseDecimal(values.weight),
-          };
+    let plannedPortions: number | undefined;
+    let plannedWeight: number | undefined;
+
+    if (values.targetMode === 'portions') {
+      const parsed = Number(values.portions.trim());
+      if (
+        !values.portions.trim() ||
+        !Number.isInteger(parsed) ||
+        parsed <= 0
+      ) {
+        setPreviewError('Informe as porções (inteiro maior que zero)');
+        return;
+      }
+      plannedPortions = parsed;
+    } else {
+      const parsed = parseDecimal(values.weight);
+      if (parsed === undefined || parsed <= 0) {
+        setPreviewError('Informe o peso (maior que zero)');
+        return;
+      }
+      plannedWeight = parsed;
+    }
+
+    const input: ProductionPreviewInput = {
+      revisionId: values.sheetRevisionId,
+      ...(plannedPortions !== undefined ? { plannedPortions } : {}),
+      ...(plannedWeight !== undefined ? { plannedWeight } : {}),
+    };
 
     try {
       const result = await preview.mutateAsync(input);
@@ -261,6 +283,7 @@ export default function NewLotForm() {
         type="button"
         variant="outline"
         className="h-11 w-full"
+        disabled={preview.isPending}
         onClick={handlePreview}
       >
         Calcular necessidade de compra
