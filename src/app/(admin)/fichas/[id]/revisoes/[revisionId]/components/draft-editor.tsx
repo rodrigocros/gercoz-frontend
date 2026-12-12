@@ -7,8 +7,9 @@ import {
   useUpdateRevision,
 } from '@/hooks/use-technical-sheets';
 import { useSheetTotals } from '@/hooks/use-sheet-totals';
+import { useYieldFactors } from '@/hooks/use-yields';
 import type { DraftState } from '@/lib/sheet-payload';
-import { buildRevisionPayload, draftFromRevision } from '@/lib/sheet-payload';
+import { buildRevisionPayload, draftFromRevision, sheetFactorConflicts } from '@/lib/sheet-payload';
 import { extractApiError } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,6 +33,11 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
   const router = useRouter();
   const { data: revision } = useTechnicalSheetRevision(sheetId, revisionId);
   const { mutateAsync: updateRevision, isPending } = useUpdateRevision();
+  const {
+    data: factors,
+    isLoading: factorsLoading,
+    error: factorsError,
+  } = useYieldFactors({ status: 'APPROVED' });
 
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -54,6 +60,11 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
   const payload = useMemo(
     () => (draft ? buildRevisionPayload(draft) : null),
     [draft],
+  );
+
+  const conflicts = useMemo(
+    () => (draft ? sheetFactorConflicts(draft, factors ?? []) : []),
+    [draft, factors],
   );
 
   const { totals, isCalculating, error: totalsError } = useSheetTotals(payload);
@@ -106,7 +117,7 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
         </TabsList>
 
         <TabsContent value="formulacao" keepMounted>
-          <FormulationTab draft={draft} onChange={handleChange} />
+          <FormulationTab draft={draft} onChange={handleChange} factors={factors ?? []} />
         </TabsContent>
 
         <TabsContent value="processo" keepMounted>
@@ -130,6 +141,26 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
         />
 
         <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
+          {factorsLoading ? (
+            <p className="text-sm text-muted-foreground">Carregando fatores…</p>
+          ) : null}
+
+          {factorsError ? (
+            <p role="alert" className="text-sm text-destructive">
+              Não foi possível carregar os fatores aprovados.
+            </p>
+          ) : null}
+
+          {conflicts.map((conflict) => (
+            <p
+              key={`${conflict.row}-${conflict.field}`}
+              role="alert"
+              className="text-sm text-destructive"
+            >
+              {conflict.message}
+            </p>
+          ))}
+
           {saveError ? (
             <p role="alert" className="text-sm text-destructive">
               {saveError}
@@ -144,7 +175,7 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
             type="button"
             className="h-11"
             onClick={handleSave}
-            disabled={isPending}
+            disabled={isPending || factorsLoading || !!factorsError || conflicts.length > 0}
           >
             Salvar rascunho
           </Button>

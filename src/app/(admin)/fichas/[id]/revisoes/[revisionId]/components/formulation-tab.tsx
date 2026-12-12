@@ -5,8 +5,15 @@ import type {
   SheetItemKind,
   Unit,
 } from '@/types/technical-sheet';
+import type { YieldFactor } from '@/types/yields';
 import type { DraftAllergen, DraftItem, DraftState } from '@/lib/sheet-payload';
 import { nextRowKey } from '@/lib/sheet-payload';
+import { parseDecimal } from '@/lib/number';
+import {
+  automaticFactorKind,
+  findEligibleFactor,
+  formatFactorValue,
+} from '@/lib/yields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -36,6 +43,7 @@ const ITEM_KINDS: { value: SheetItemKind; label: string }[] = [
 interface FormulationTabProps {
   draft: DraftState;
   onChange: (next: DraftState) => void;
+  factors?: YieldFactor[];
 }
 
 const blankItem = (): DraftItem => ({
@@ -49,6 +57,8 @@ const blankItem = (): DraftItem => ({
   unit: 'KG',
   fc: '',
   fco: '',
+  fcFromFactor: false,
+  fcoFromFactor: false,
   notes: '',
 });
 
@@ -62,6 +72,7 @@ const blankAllergen = (): DraftAllergen => ({
 export default function FormulationTab({
   draft,
   onChange,
+  factors = [],
 }: FormulationTabProps) {
   const updateItem = (index: number, patch: Partial<DraftItem>) => {
     onChange({
@@ -105,6 +116,119 @@ export default function FormulationTab({
     onChange({ ...draft, allergens: [...draft.allergens, blankAllergen()] });
   };
 
+  const renderFactorField = (
+    index: number,
+    row: number,
+    item: DraftItem,
+    field: 'FC' | 'FCO',
+  ) => {
+    const isFc = field === 'FC';
+    const label = isFc ? 'FC' : 'FCo';
+    const text = isFc ? item.fc : item.fco;
+    const fromFactor = isFc ? !!item.fcFromFactor : !!item.fcoFromFactor;
+    const auto = automaticFactorKind(item.base, field);
+    const eligible =
+      auto && item.kind === 'INGREDIENT' && item.ingredientId
+        ? findEligibleFactor(factors, {
+            ingredientId: item.ingredientId,
+            kind: field,
+          })
+        : null;
+    const inputId = isFc ? `item-fc-${index}` : `item-fco-${index}`;
+    const manualTextPresent = parseDecimal(text) !== undefined;
+
+    const setFlag = (value: boolean) =>
+      updateItem(index, isFc ? { fcFromFactor: value } : { fcoFromFactor: value });
+
+    const setText = (value: string) =>
+      updateItem(index, isFc ? { fc: value } : { fco: value });
+
+    const helper = isFc
+      ? item.base === 'PB'
+        ? 'PB não herda fator'
+        : 'Informe o FC manualmente'
+      : item.base === 'PC'
+        ? 'Informe o FCo manualmente'
+        : 'FCo só é herdado na base PC';
+
+    return (
+      <div className="space-y-1.5" key={field}>
+        <Label htmlFor={inputId}>
+          {label} {row}
+        </Label>
+
+        {fromFactor ? (
+          <>
+            <Input
+              id={inputId}
+              className="h-11"
+              inputMode="decimal"
+              readOnly
+              value={text}
+            />
+            <p className="text-xs text-muted-foreground">
+              Herdado do fator homologado
+            </p>
+            {eligible === null ? (
+              <div className="space-y-1">
+                <p className="text-xs text-destructive">
+                  Fator homologado indisponível para este insumo.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11"
+                  onClick={() => setFlag(false)}
+                >
+                  Informar manualmente
+                </Button>
+              </div>
+            ) : null}
+          </>
+        ) : eligible ? (
+          <>
+            <Input
+              id={inputId}
+              className="h-11"
+              inputMode="decimal"
+              readOnly
+              value={formatFactorValue(eligible.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Herdado do fator homologado
+            </p>
+            {manualTextPresent ? (
+              <div className="space-y-1">
+                <p className="text-xs text-destructive">
+                  Há fator homologado para este insumo
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11"
+                  onClick={() => setText('')}
+                >
+                  Usar fator herdado
+                </Button>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <Input
+              id={inputId}
+              className="h-11"
+              inputMode="decimal"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">{helper}</p>
+          </>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -144,6 +268,8 @@ export default function FormulationTab({
                         kind: next as SheetItemKind,
                         ingredientId: null,
                         subrecipeRevisionId: null,
+                        fcFromFactor: false,
+                        fcoFromFactor: false,
                       })
                     }
                   >
@@ -164,11 +290,23 @@ export default function FormulationTab({
                 </div>
 
                 <div className="space-y-1.5">
-                  <span className="text-sm font-medium">
-                    {item.kind === 'SUBRECIPE'
-                      ? `Subreceita ${row}`
-                      : `Insumo ${row}`}
-                  </span>
+                  <div className="flex min-h-5 items-center justify-between gap-2">
+                    <span className="text-sm font-medium">
+                      {item.kind === 'SUBRECIPE'
+                        ? `Subreceita ${row}`
+                        : `Insumo ${row}`}
+                    </span>
+                    {item.kind === 'INGREDIENT' && item.ingredientId ? (
+                      <a
+                        href={`/rendimento?ingrediente=${item.ingredientId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex h-11 items-center text-xs font-medium text-primary underline-offset-4 hover:underline"
+                      >
+                        Fatores do insumo
+                      </a>
+                    ) : null}
+                  </div>
                   {item.kind === 'SUBRECIPE' ? (
                     <SubrecipeSelect
                       value={item.subrecipeRevisionId}
@@ -200,9 +338,18 @@ export default function FormulationTab({
                   <span className="text-sm font-medium">Base {row}</span>
                   <Select
                     value={item.base}
-                    onValueChange={(next) =>
-                      updateItem(index, { base: next as MeasurementBase })
-                    }
+                    onValueChange={(next) => {
+                      const base = next as MeasurementBase;
+                      updateItem(index, {
+                        base,
+                        fcFromFactor: automaticFactorKind(base, 'FC')
+                          ? item.fcFromFactor === true
+                          : false,
+                        fcoFromFactor: automaticFactorKind(base, 'FCO')
+                          ? item.fcoFromFactor === true
+                          : false,
+                      });
+                    }}
                   >
                     <SelectTrigger
                       aria-label={`Base ${row}`}
@@ -261,31 +408,8 @@ export default function FormulationTab({
                   </Select>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor={`item-fc-${index}`}>FC {row}</Label>
-                  <Input
-                    id={`item-fc-${index}`}
-                    className="h-11"
-                    inputMode="decimal"
-                    value={item.fc}
-                    onChange={(event) =>
-                      updateItem(index, { fc: event.target.value })
-                    }
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor={`item-fco-${index}`}>FCo {row}</Label>
-                  <Input
-                    id={`item-fco-${index}`}
-                    className="h-11"
-                    inputMode="decimal"
-                    value={item.fco}
-                    onChange={(event) =>
-                      updateItem(index, { fco: event.target.value })
-                    }
-                  />
-                </div>
+                {renderFactorField(index, row, item, 'FC')}
+                {renderFactorField(index, row, item, 'FCO')}
               </div>
 
               <Button

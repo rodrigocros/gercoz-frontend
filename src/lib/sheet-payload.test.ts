@@ -1,5 +1,12 @@
 import type { TechnicalSheetRevision } from '@/types/technical-sheet';
-import { buildRevisionPayload, draftFromRevision, emptyDraft } from './sheet-payload';
+import type { YieldFactor } from '@/types/yields';
+import type { DraftItem, DraftState } from './sheet-payload';
+import {
+  buildRevisionPayload,
+  draftFromRevision,
+  emptyDraft,
+  sheetFactorConflicts,
+} from './sheet-payload';
 
 describe('buildRevisionPayload', () => {
   it('converte strings em números e omite campos vazios', () => {
@@ -56,6 +63,21 @@ describe('buildRevisionPayload', () => {
       allergens: [{ name: 'Leite', crossContaminationRisk: true }],
     });
   });
+
+  it('omite fc/fco quando a flag de fator herdado está ativa, mesmo com texto salvo', () => {
+    const draft = {
+      ...emptyDraft(),
+      items: [{
+        kind: 'INGREDIENT' as const, ingredientId: 'ing-1', subrecipeRevisionId: null,
+        base: 'PC' as const, quantity: '1', unit: 'KG' as const,
+        fc: '1,1', fco: '0,8', notes: '',
+        fcFromFactor: true, fcoFromFactor: false,
+      }],
+    };
+    expect(buildRevisionPayload(draft).items).toEqual([
+      { kind: 'INGREDIENT', ingredientId: 'ing-1', base: 'PC', quantity: 1, unit: 'KG', fco: 0.8 },
+    ]);
+  });
 });
 
 describe('draftFromRevision', () => {
@@ -100,5 +122,169 @@ describe('draftFromRevision', () => {
     expect(draft.items[0].rowKey).toBeTruthy();
     expect(draft.steps[0].rowKey).toBeTruthy();
     expect(draft.allergens[0].rowKey).toBeTruthy();
+  });
+
+  it('marca as flags de herança a partir dos factorIds do insumo, preservando o texto', () => {
+    const draft = draftFromRevision({
+      yieldWeight: 1, yieldUnit: 'KG', standardPortion: null, portionUnit: 'G',
+      plannedPortions: null, leftoverPolicy: 'ALL_TO_PORTIONS',
+      packagingCost: null, otherCosts: null,
+      items: [{
+        id: 'i1', revisionId: 'r1', sortOrder: 0, kind: 'INGREDIENT', ingredientId: 'ing-1',
+        subrecipeRevisionId: null, base: 'PC', quantity: 1, unit: 'KG', fc: 1.1, fco: 0.72,
+        factorId: 'f1', fcoFactorId: 'f2', notes: null,
+      }],
+      steps: [], allergens: [],
+    } as unknown as TechnicalSheetRevision);
+
+    expect(draft.items[0].fcFromFactor).toBe(true);
+    expect(draft.items[0].fcoFromFactor).toBe(true);
+    expect(draft.items[0].fc).toBe('1,1');
+    expect(draft.items[0].fco).toBe('0,72');
+  });
+
+  it('não marca as flags para subreceitas', () => {
+    const draft = draftFromRevision({
+      yieldWeight: 1, yieldUnit: 'KG', standardPortion: null, portionUnit: 'G',
+      plannedPortions: null, leftoverPolicy: 'ALL_TO_PORTIONS',
+      packagingCost: null, otherCosts: null,
+      items: [{
+        id: 'i1', revisionId: 'r1', sortOrder: 0, kind: 'SUBRECIPE',
+        ingredientId: null, subrecipeRevisionId: 'r1', base: 'PB',
+        quantity: 1, unit: 'KG', fc: null, fco: null, factorId: 'f1', fcoFactorId: 'f2', notes: null,
+        subrecipeRevision: {
+          id: 'r1', revisionNumber: 1, status: 'APPROVED',
+          sheet: { id: 's1', code: 'PROT-001', name: 'Peito de frango desfiado' },
+        },
+      }],
+      steps: [], allergens: [],
+    } as unknown as TechnicalSheetRevision);
+
+    expect(draft.items[0].fcFromFactor).toBe(false);
+    expect(draft.items[0].fcoFromFactor).toBe(false);
+  });
+});
+
+describe('sheetFactorConflicts', () => {
+  const approvedFc = (): YieldFactor => ({
+    id: 'f1', restaurantId: 'r1', ingredientId: 'ing-1', kind: 'FC',
+    value: 1.1, cut: null, method: null, equipment: null, weighingPoint: null,
+    source: null, sourceRef: null, notes: null, sampleSize: null,
+    validFrom: null, validTo: null, status: 'APPROVED',
+    createdBy: 'u1', approvedBy: 'u1', approvedAt: '2026-01-01T00:00:00.000Z',
+    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+  });
+
+  const approvedFco = (): YieldFactor => ({
+    ...approvedFc(), id: 'f2', kind: 'FCO', value: 0.8,
+  });
+
+  const item = (overrides: Partial<DraftItem> = {}): DraftItem => ({
+    rowKey: 'row-x',
+    kind: 'INGREDIENT',
+    ingredientId: 'ing-1',
+    subrecipeRevisionId: null,
+    base: 'PC',
+    quantity: '1',
+    unit: 'KG',
+    fc: '',
+    fco: '',
+    notes: '',
+    ...overrides,
+  });
+
+  const draftWith = (items: DraftItem[]): DraftState => ({
+    ...emptyDraft(),
+    items,
+  });
+
+  it('conflita quando há fator FC homologado e valor manual preenchido', () => {
+    expect(
+      sheetFactorConflicts(draftWith([item({ fc: '1,2' })]), [approvedFc()]),
+    ).toEqual([
+      {
+        row: 1,
+        field: 'FC',
+        message: 'Há fator de FC homologado para o item 1. Use o fator herdado ou limpe o valor manual.',
+      },
+    ]);
+  });
+
+  it('conflita quando a herança aponta para fator vencido', () => {
+    const expired = { ...approvedFc(), validTo: '2020-01-01T00:00:00.000Z' };
+    expect(
+      sheetFactorConflicts(
+        draftWith([item({ fc: '1,1', fcFromFactor: true })]),
+        [expired],
+      ),
+    ).toEqual([
+      {
+        row: 1,
+        field: 'FC',
+        message: 'O fator de FC do item 1 não está mais aprovado ou vigente. Use "Informar manualmente" ou ajuste o fator.',
+      },
+    ]);
+  });
+
+  it('não conflita quando a herança FC tem fator elegível', () => {
+    expect(
+      sheetFactorConflicts(
+        draftWith([item({ fc: '1,1', fcFromFactor: true })]),
+        [approvedFc()],
+      ),
+    ).toEqual([]);
+  });
+
+  it('não conflita com herança FC e FCo ambas elegíveis', () => {
+    expect(
+      sheetFactorConflicts(
+        draftWith([item({ fc: '1,1', fco: '0,8', fcFromFactor: true, fcoFromFactor: true })]),
+        [approvedFc(), approvedFco()],
+      ),
+    ).toEqual([]);
+  });
+
+  it('não conflita FCo manual em base PL (FCo só herda em PC)', () => {
+    expect(
+      sheetFactorConflicts(
+        draftWith([item({ base: 'PL', fco: '0,8' })]),
+        [approvedFco()],
+      ),
+    ).toEqual([]);
+  });
+
+  it('não conflita FC manual em base PB', () => {
+    expect(
+      sheetFactorConflicts(
+        draftWith([item({ base: 'PB', fc: '1,1' })]),
+        [approvedFc()],
+      ),
+    ).toEqual([]);
+  });
+
+  it('não conflita em subreceita com fc manual', () => {
+    expect(
+      sheetFactorConflicts(
+        draftWith([item({
+          kind: 'SUBRECIPE', ingredientId: null, subrecipeRevisionId: 'r1', fc: '1,1',
+        })]),
+        [approvedFc()],
+      ),
+    ).toEqual([]);
+  });
+
+  it('conflita com flag de herança órfã após troca de base para PB', () => {
+    expect(
+      sheetFactorConflicts(
+        draftWith([item({ base: 'PB', fc: '1,1', fcFromFactor: true })]),
+        [approvedFc()],
+      ),
+    ).toEqual([
+      {
+        row: 1,
+        field: 'FC',
+        message: 'O valor herdado de FC do item 1 não se aplica à base PB. Use "Informar manualmente".',
+      },
+    ]);
   });
 });
