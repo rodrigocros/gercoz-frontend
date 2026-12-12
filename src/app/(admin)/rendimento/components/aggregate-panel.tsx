@@ -31,9 +31,9 @@ import {
 import { ConfirmDialog } from '@/components/confirm-dialog';
 
 const FACTOR_KIND_ITEMS: { label: string; value: FactorKind }[] = [
-  { label: 'FC', value: 'FC' },
-  { label: 'FCo', value: 'FCO' },
-  { label: 'Rendimento global', value: 'GLOBAL' },
+  { label: 'FC (ΣPB÷ΣPL)', value: 'FC' },
+  { label: 'FCo (ΣPC÷ΣPL)', value: 'FCO' },
+  { label: 'Rendimento global (ΣPC÷ΣPB)', value: 'GLOBAL' },
 ];
 
 interface AggregatePanelProps {

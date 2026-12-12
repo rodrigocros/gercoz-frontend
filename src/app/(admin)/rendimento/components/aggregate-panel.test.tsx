@@ -157,7 +157,7 @@ describe('AggregatePanel', () => {
     await user.click(screen.getByRole('button', { name: 'Calcular agregado' }));
     expect(await screen.findByText('3 ensaios')).toBeInTheDocument();
 
-    await selectOption(user, 'Tipo do fator', 'FC');
+    await selectOption(user, 'Tipo do fator', 'FC (ΣPB÷ΣPL)');
     expect(screen.getByText('3 ensaios')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Até'), {
