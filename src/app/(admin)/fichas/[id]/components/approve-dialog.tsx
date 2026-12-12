@@ -15,6 +15,7 @@ interface ApproveDialogProps {
   open: boolean;
   revisionNumber: number;
   changeReason: string | null;
+  isPending?: boolean;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
 }
@@ -23,6 +24,7 @@ export default function ApproveDialog({
   open,
   revisionNumber,
   changeReason,
+  isPending = false,
   onConfirm,
   onOpenChange,
 }: ApproveDialogProps) {
@@ -47,7 +49,7 @@ export default function ApproveDialog({
           <DialogClose render={<Button variant="outline" className="h-11" />}>
             Cancelar
           </DialogClose>
-          <Button className="h-11" onClick={onConfirm}>
+          <Button className="h-11" disabled={isPending} onClick={onConfirm}>
             Confirmar aprovação
           </Button>
         </DialogFooter>

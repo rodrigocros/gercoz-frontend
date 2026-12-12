@@ -29,11 +29,14 @@ export default function FichaDetalhePage() {
   const current = sheet?.revisions[0] ?? null;
   const { data: totals } = useRevisionTotals(id, current?.id ?? '');
 
-  const { mutateAsync: submit } = useSubmitRevision();
-  const { mutateAsync: approve } = useApproveRevision();
-  const { mutateAsync: createRevision } = useCreateRevision();
-  const { mutateAsync: exportCsv } = useExportRevisionCsv();
-  const { mutate: deactivate } = useDeactivateTechnicalSheet();
+  const { mutateAsync: submit, isPending: isSubmitting } = useSubmitRevision();
+  const { mutateAsync: approve, isPending: isApproving } = useApproveRevision();
+  const { mutateAsync: createRevision, isPending: isCreatingRevision } =
+    useCreateRevision();
+  const { mutateAsync: exportCsv, isPending: isExporting } =
+    useExportRevisionCsv();
+  const { mutate: deactivate, isPending: isDeactivating } =
+    useDeactivateTechnicalSheet();
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [deactivateError, setDeactivateError] = useState<string | null>(null);
@@ -166,7 +169,12 @@ export default function FichaDetalhePage() {
             >
               Editar rascunho
             </Button>
-            <Button variant="outline" className="h-11" onClick={handleSubmit}>
+            <Button
+              variant="outline"
+              className="h-11"
+              disabled={isSubmitting}
+              onClick={handleSubmit}
+            >
               Enviar para revisão
             </Button>
           </>
@@ -176,7 +184,7 @@ export default function FichaDetalhePage() {
           <>
             <Button
               className="h-11"
-              disabled={noItems}
+              disabled={noItems || isApproving}
               onClick={() => {
                 setActionError(null);
                 setApproveOpen(true);
@@ -193,13 +201,22 @@ export default function FichaDetalhePage() {
         ) : null}
 
         {current?.status === 'APPROVED' ? (
-          <Button className="h-11" onClick={() => setNewRevisionOpen(true)}>
+          <Button
+            className="h-11"
+            disabled={isCreatingRevision}
+            onClick={() => setNewRevisionOpen(true)}
+          >
             Criar nova revisão
           </Button>
         ) : null}
 
         {current ? (
-          <Button variant="outline" className="h-11" onClick={handleExport}>
+          <Button
+            variant="outline"
+            className="h-11"
+            disabled={isExporting}
+            onClick={handleExport}
+          >
             Exportar CSV
           </Button>
         ) : (
@@ -210,6 +227,7 @@ export default function FichaDetalhePage() {
           <Button
             variant="destructive"
             className="h-11"
+            disabled={isDeactivating}
             onClick={() => {
               setDeactivateError(null);
               setDeactivateOpen(true);
@@ -235,6 +253,7 @@ export default function FichaDetalhePage() {
           open={approveOpen}
           revisionNumber={current.revisionNumber}
           changeReason={current.changeReason}
+          isPending={isApproving}
           onConfirm={handleApprove}
           onOpenChange={setApproveOpen}
         />
@@ -242,6 +261,7 @@ export default function FichaDetalhePage() {
 
       <NewRevisionDialog
         open={newRevisionOpen}
+        isPending={isCreatingRevision}
         onCreate={handleCreateRevision}
         onOpenChange={setNewRevisionOpen}
       />
@@ -252,6 +272,7 @@ export default function FichaDetalhePage() {
         description={`A ficha ${sheet.code} — ${sheet.name} deixará de aparecer na lista padrão.`}
         confirmLabel="Confirmar"
         error={deactivateError ?? undefined}
+        confirmDisabled={isDeactivating}
         onConfirm={handleDeactivate}
         onOpenChange={(open) => {
           setDeactivateOpen(open);

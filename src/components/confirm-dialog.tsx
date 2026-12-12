@@ -17,6 +17,7 @@ export interface ConfirmDialogProps {
   description: string;
   confirmLabel?: string;
   error?: string;
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
 }
@@ -27,6 +28,7 @@ export function ConfirmDialog({
   description,
   confirmLabel = 'Confirmar',
   error,
+  confirmDisabled = false,
   onConfirm,
   onOpenChange,
 }: ConfirmDialogProps) {
@@ -49,6 +51,7 @@ export function ConfirmDialog({
           <Button
             variant="destructive"
             className="h-11"
+            disabled={confirmDisabled}
             onClick={onConfirm}
           >
             {confirmLabel}

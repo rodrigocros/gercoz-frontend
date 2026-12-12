@@ -15,12 +15,14 @@ import { Label } from '@/components/ui/label';
 
 interface NewRevisionDialogProps {
   open: boolean;
+  isPending?: boolean;
   onCreate: (changeReason: string) => void;
   onOpenChange: (open: boolean) => void;
 }
 
 export default function NewRevisionDialog({
   open,
+  isPending = false,
   onCreate,
   onOpenChange,
 }: NewRevisionDialogProps) {
@@ -63,7 +65,11 @@ export default function NewRevisionDialog({
             <DialogClose render={<Button variant="outline" className="h-11" />}>
               Cancelar
             </DialogClose>
-            <Button type="submit" className="h-11" disabled={!trimmedReason}>
+            <Button
+              type="submit"
+              className="h-11"
+              disabled={!trimmedReason || isPending}
+            >
               Criar revisão
             </Button>
           </DialogFooter>

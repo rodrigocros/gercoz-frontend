@@ -66,6 +66,13 @@ describe('FichaDetalhePage', () => {
     await waitFor(() => expect(mutations.submit).toHaveBeenCalledWith({ sheetId: 's1', revisionId: 'r1' }));
   });
 
+  it('desabilita o envio enquanto a revisão está sendo enviada', () => {
+    (useTechnicalSheet as jest.Mock).mockReturnValue({ data: sheet(revision('DRAFT')), isLoading: false });
+    (useSubmitRevision as jest.Mock).mockReturnValue({ mutateAsync: mutations.submit, isPending: true });
+    render(<FichaDetalhePage />);
+    expect(screen.getByRole('button', { name: 'Enviar para revisão' })).toBeDisabled();
+  });
+
   it('aprova com confirmação', async () => {
     (useTechnicalSheet as jest.Mock).mockReturnValue({
       data: sheet(revision('IN_REVIEW', {
