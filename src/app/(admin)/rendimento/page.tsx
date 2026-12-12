@@ -9,6 +9,7 @@ import {
   TabsTrigger,
 } from '@/components/ui/tabs';
 import FactorsTab from './components/factors-tab';
+import TrialsTab from './components/trials-tab';
 
 type RendimentoTab = 'fatores' | 'ensaios';
 
@@ -47,7 +48,13 @@ function RendimentoContent() {
           />
         </TabsContent>
         <TabsContent value="ensaios">
-          <p className="text-gray-500">Em breve</p>
+          <TrialsTab
+            ingredientId={ingredientId}
+            onIngredientChange={setIngredientId}
+            onFactorCreated={() => {
+              setTab('fatores');
+            }}
+          />
         </TabsContent>
       </Tabs>
     </div>
