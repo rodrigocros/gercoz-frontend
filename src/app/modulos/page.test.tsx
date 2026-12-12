@@ -19,7 +19,7 @@ function renderWithRole(role: string, name = 'Teste') {
     user: { userId: '1', restaurantId: 'r1', role, name },
     logout: mockLogout,
   });
-  render(<ModulosPage />);
+  return render(<ModulosPage />);
 }
 
 describe('ModulosPage', () => {
@@ -88,5 +88,25 @@ describe('ModulosPage', () => {
   it('não mostra Fichas Técnicas para COOK nem CASHIER', () => {
     renderWithRole('COOK');
     expect(screen.queryByText('Fichas Técnicas')).not.toBeInTheDocument();
+  });
+
+  it('mostra o card Rendimento para ADMIN e navega para /rendimento', () => {
+    renderWithRole('ADMIN');
+    expect(screen.getByText('Rendimento')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Rendimento'));
+    expect(mockPush).toHaveBeenCalledWith('/rendimento');
+  });
+
+  it('mostra o card Rendimento para CHEF', () => {
+    renderWithRole('CHEF');
+    expect(screen.getByText('Rendimento')).toBeInTheDocument();
+  });
+
+  it('não mostra Rendimento para COOK nem CASHIER', () => {
+    renderWithRole('COOK');
+    expect(screen.queryByText('Rendimento')).not.toBeInTheDocument();
+
+    renderWithRole('CASHIER');
+    expect(screen.queryByText('Rendimento')).not.toBeInTheDocument();
   });
 });

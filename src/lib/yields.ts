@@ -21,7 +21,7 @@ export const FACTOR_KIND_LABELS: Record<FactorKind, string> = {
 export const FACTOR_STATUS_LABELS: Record<FactorStatus, string> = {
   REFERENCE: 'Referência',
   MEASURED: 'Medido',
-  APPROVED: 'Aprovado',
+  APPROVED: 'Homologado',
   INACTIVE: 'Inativo',
 };
 
