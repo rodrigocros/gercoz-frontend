@@ -84,4 +84,33 @@ describe('DraftEditor', () => {
     render(<DraftEditor sheetId="s1" revisionId="r1" />);
     expect(mockReplace).toHaveBeenCalledWith('/fichas/s1');
   });
+
+  it('adiciona etapa de processo e envia no rascunho', async () => {
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Processo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar etapa' }));
+    fireEvent.change(screen.getByLabelText('Procedimento 1'), { target: { value: 'Refrigerar' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
+    await waitFor(() => expect(mockSave).toHaveBeenCalled());
+    expect(mockSave.mock.calls[0][0].steps).toEqual([{ sortOrder: 0, procedure: 'Refrigerar' }]);
+  });
+
+  it('adiciona alergênico com risco de contaminação', async () => {
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar alergênico' }));
+    fireEvent.change(screen.getByLabelText('Alergênico 1'), { target: { value: 'Leite' } });
+    fireEvent.click(screen.getByLabelText('Risco de contaminação cruzada 1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
+    await waitFor(() => expect(mockSave).toHaveBeenCalled());
+    expect(mockSave.mock.calls[0][0].allergens).toEqual([{ name: 'Leite', crossContaminationRisk: true }]);
+  });
+
+  it('envia embalagem e outros custos', async () => {
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Custos' }));
+    fireEvent.change(screen.getByLabelText('Embalagem'), { target: { value: '5,50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
+    await waitFor(() => expect(mockSave).toHaveBeenCalled());
+    expect(mockSave.mock.calls[0][0].packagingCost).toBe(5.5);
+  });
 });

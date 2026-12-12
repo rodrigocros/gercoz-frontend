@@ -1,7 +1,11 @@
 'use client';
 
-import type { MeasurementBase, Unit } from '@/types/technical-sheet';
-import type { DraftItem, DraftState } from '@/lib/sheet-payload';
+import type {
+  MeasurementBase,
+  SheetItemKind,
+  Unit,
+} from '@/types/technical-sheet';
+import type { DraftAllergen, DraftItem, DraftState } from '@/lib/sheet-payload';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import IngredientSelect from './ingredient-select';
+import SubrecipeSelect from './subrecipe-select';
 
 const BASES: { value: MeasurementBase; label: string }[] = [
   { value: 'PB', label: 'PB — peso bruto' },
@@ -21,6 +26,11 @@ const BASES: { value: MeasurementBase; label: string }[] = [
 ];
 
 const UNITS: Unit[] = ['G', 'KG', 'ML', 'L', 'UN'];
+
+const ITEM_KINDS: { value: SheetItemKind; label: string }[] = [
+  { value: 'INGREDIENT', label: 'Insumo' },
+  { value: 'SUBRECIPE', label: 'Subreceita' },
+];
 
 interface FormulationTabProps {
   draft: DraftState;
@@ -36,6 +46,12 @@ const blankItem = (): DraftItem => ({
   unit: 'KG',
   fc: '',
   fco: '',
+  notes: '',
+});
+
+const blankAllergen = (): DraftAllergen => ({
+  name: '',
+  crossContaminationRisk: false,
   notes: '',
 });
 
@@ -61,6 +77,28 @@ export default function FormulationTab({
 
   const addItem = () => {
     onChange({ ...draft, items: [...draft.items, blankItem()] });
+  };
+
+  const updateAllergen = (index: number, patch: Partial<DraftAllergen>) => {
+    onChange({
+      ...draft,
+      allergens: draft.allergens.map((allergen, allergenIndex) =>
+        allergenIndex === index ? { ...allergen, ...patch } : allergen,
+      ),
+    });
+  };
+
+  const removeAllergen = (index: number) => {
+    onChange({
+      ...draft,
+      allergens: draft.allergens.filter(
+        (_, allergenIndex) => allergenIndex !== index,
+      ),
+    });
+  };
+
+  const addAllergen = () => {
+    onChange({ ...draft, allergens: [...draft.allergens, blankAllergen()] });
   };
 
   return (
@@ -92,20 +130,65 @@ export default function FormulationTab({
               key={index}
               className="space-y-3 rounded-lg border border-border p-3"
             >
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div className="space-y-1.5">
-                  <span className="text-sm font-medium">Insumo {row}</span>
-                  <IngredientSelect
-                    ariaLabel={`Insumo ${row}`}
-                    value={item.ingredientId}
-                    onChange={(ingredientId) =>
+                  <span className="text-sm font-medium">Tipo {row}</span>
+                  <Select
+                    value={item.kind}
+                    onValueChange={(next) =>
                       updateItem(index, {
-                        kind: 'INGREDIENT',
-                        ingredientId,
+                        kind: next as SheetItemKind,
+                        ingredientId: null,
                         subrecipeRevisionId: null,
                       })
                     }
-                  />
+                  >
+                    <SelectTrigger
+                      aria-label={`Tipo ${row}`}
+                      className="h-11 w-full"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ITEM_KINDS.map((kind) => (
+                        <SelectItem key={kind.value} value={kind.value}>
+                          {kind.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="text-sm font-medium">
+                    {item.kind === 'SUBRECIPE'
+                      ? `Subreceita ${row}`
+                      : `Insumo ${row}`}
+                  </span>
+                  {item.kind === 'SUBRECIPE' ? (
+                    <SubrecipeSelect
+                      value={item.subrecipeRevisionId}
+                      onChange={(revisionId) =>
+                        updateItem(index, {
+                          kind: 'SUBRECIPE',
+                          subrecipeRevisionId: revisionId,
+                          ingredientId: null,
+                        })
+                      }
+                    />
+                  ) : (
+                    <IngredientSelect
+                      ariaLabel={`Insumo ${row}`}
+                      value={item.ingredientId}
+                      onChange={(ingredientId) =>
+                        updateItem(index, {
+                          kind: 'INGREDIENT',
+                          ingredientId,
+                          subrecipeRevisionId: null,
+                        })
+                      }
+                    />
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -217,6 +300,75 @@ export default function FormulationTab({
       <Button type="button" className="h-11" onClick={addItem}>
         Adicionar item
       </Button>
+
+      <section className="space-y-3">
+        <h3 className="text-lg font-semibold">Alergênicos</h3>
+
+        {draft.allergens.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Nenhum alergênico informado.
+          </p>
+        ) : null}
+
+        <ul className="space-y-3">
+          {draft.allergens.map((allergen, index) => {
+            const row = index + 1;
+
+            return (
+              <li
+                key={index}
+                className="space-y-3 rounded-lg border border-border p-3"
+              >
+                <div className="space-y-1.5">
+                  <Label htmlFor={`allergen-name-${index}`}>
+                    Alergênico {row}
+                  </Label>
+                  <Input
+                    id={`allergen-name-${index}`}
+                    className="h-11"
+                    value={allergen.name}
+                    onChange={(event) =>
+                      updateAllergen(index, { name: event.target.value })
+                    }
+                  />
+                </div>
+
+                <Label
+                  htmlFor={`allergen-risk-${index}`}
+                  className="min-h-11"
+                >
+                  <input
+                    id={`allergen-risk-${index}`}
+                    type="checkbox"
+                    className="size-5"
+                    checked={allergen.crossContaminationRisk}
+                    onChange={(event) =>
+                      updateAllergen(index, {
+                        crossContaminationRisk: event.target.checked,
+                      })
+                    }
+                  />
+                  Risco de contaminação cruzada {row}
+                </Label>
+
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-11"
+                  aria-label={`Remover alergênico ${row}`}
+                  onClick={() => removeAllergen(index)}
+                >
+                  Remover alergênico {row}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+
+        <Button type="button" className="h-11" onClick={addAllergen}>
+          Adicionar alergênico
+        </Button>
+      </section>
     </div>
   );
 }

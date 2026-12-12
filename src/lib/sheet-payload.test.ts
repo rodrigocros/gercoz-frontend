@@ -19,6 +19,19 @@ describe('buildRevisionPayload', () => {
       steps: [], allergens: [],
     });
   });
+
+  it('envia item de subreceita sem ingredientId', () => {
+    const draft = {
+      ...emptyDraft(),
+      items: [{
+        kind: 'SUBRECIPE' as const, ingredientId: null, subrecipeRevisionId: 'r1',
+        base: 'PB' as const, quantity: '1', unit: 'KG' as const, fc: '', fco: '', notes: '',
+      }],
+    };
+    expect(buildRevisionPayload(draft).items).toEqual([
+      { kind: 'SUBRECIPE', subrecipeRevisionId: 'r1', base: 'PB', quantity: 1, unit: 'KG' },
+    ]);
+  });
 });
 
 describe('draftFromRevision', () => {

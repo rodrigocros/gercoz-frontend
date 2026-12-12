@@ -18,7 +18,9 @@ import {
   TabsTrigger,
 } from '@/components/ui/tabs';
 import FormulationTab from './formulation-tab';
+import ProcessTab from './process-tab';
 import YieldTab from './yield-tab';
+import CostsTab from './costs-tab';
 import TotalsFooter from './totals-footer';
 
 interface DraftEditorProps {
@@ -98,15 +100,25 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
       <Tabs defaultValue="formulacao" className="flex-1 gap-4">
         <TabsList>
           <TabsTrigger value="formulacao">Formulação</TabsTrigger>
+          <TabsTrigger value="processo">Processo</TabsTrigger>
           <TabsTrigger value="rendimento">Rendimento</TabsTrigger>
+          <TabsTrigger value="custos">Custos</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="formulacao">
+        <TabsContent value="formulacao" keepMounted>
           <FormulationTab draft={draft} onChange={handleChange} />
         </TabsContent>
 
-        <TabsContent value="rendimento">
+        <TabsContent value="processo" keepMounted>
+          <ProcessTab draft={draft} onChange={handleChange} />
+        </TabsContent>
+
+        <TabsContent value="rendimento" keepMounted>
           <YieldTab draft={draft} onChange={handleChange} />
+        </TabsContent>
+
+        <TabsContent value="custos" keepMounted>
+          <CostsTab draft={draft} onChange={handleChange} totals={totals} />
         </TabsContent>
       </Tabs>
 
