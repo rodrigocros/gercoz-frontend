@@ -52,4 +52,18 @@ describe('SubrecipeSelect', () => {
     fireEvent.click(screen.getByLabelText('Revisão da subreceita'));
     expect(screen.getByText('v1 (substituída)')).toBeInTheDocument();
   });
+
+  it('hidrata a ficha a partir de initialSheetId sem interação', () => {
+    render(
+      <SubrecipeSelect
+        value="r1"
+        initialSheetId="s1"
+        onChange={jest.fn()}
+      />,
+    );
+    expect(screen.getByLabelText('Revisão da subreceita')).toBeInTheDocument();
+    expect(
+      screen.getByText('PROT-001 — Peito de frango desfiado'),
+    ).toBeInTheDocument();
+  });
 });

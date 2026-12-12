@@ -12,9 +12,13 @@ import type {
 import { parseDecimal } from './number';
 
 export interface DraftItem {
+  /** Client-only stable React key; never sent to the API. */
+  rowKey?: string;
   kind: SheetItemKind;
   ingredientId: string | null;
   subrecipeRevisionId: string | null;
+  /** Client-only sheet of the chosen subrecipe revision; never sent to the API. */
+  subrecipeSheetId?: string | null;
   base: MeasurementBase;
   quantity: string;
   unit: Unit;
@@ -24,6 +28,8 @@ export interface DraftItem {
 }
 
 export interface DraftStep {
+  /** Client-only stable React key; never sent to the API. */
+  rowKey?: string;
   procedure: string;
   parameter: string;
   controlPoint: string;
@@ -34,10 +40,20 @@ export interface DraftStep {
 }
 
 export interface DraftAllergen {
+  /** Client-only stable React key; never sent to the API. */
+  rowKey?: string;
   name: string;
   crossContaminationRisk: boolean;
   notes: string;
 }
+
+let rowKeySequence = 0;
+
+/** Monotonic client-only row key (SSR/jsdom safe, no crypto). */
+export const nextRowKey = (): string => {
+  rowKeySequence += 1;
+  return `row-${rowKeySequence}`;
+};
 
 export interface DraftState {
   yieldWeight: string;
@@ -74,17 +90,19 @@ export const draftFromRevision = (
   revision: TechnicalSheetRevision,
 ): DraftState => ({
   yieldWeight: toDraftNumber(revision.yieldWeight),
-  yieldUnit: revision.yieldUnit ?? 'KG',
+  yieldUnit: revision.yieldUnit,
   standardPortion: toDraftNumber(revision.standardPortion),
-  portionUnit: revision.portionUnit ?? 'G',
+  portionUnit: revision.portionUnit,
   plannedPortions: toDraftNumber(revision.plannedPortions),
-  leftoverPolicy: revision.leftoverPolicy ?? 'ALL_TO_PORTIONS',
+  leftoverPolicy: revision.leftoverPolicy,
   packagingCost: toDraftNumber(revision.packagingCost),
   otherCosts: toDraftNumber(revision.otherCosts),
   items: (revision.items ?? []).map((item) => ({
+    rowKey: nextRowKey(),
     kind: item.kind,
     ingredientId: item.ingredientId,
     subrecipeRevisionId: item.subrecipeRevisionId,
+    subrecipeSheetId: item.subrecipeRevision?.sheet.id ?? null,
     base: item.base,
     quantity: toDraftNumber(item.quantity),
     unit: item.unit,
@@ -93,6 +111,7 @@ export const draftFromRevision = (
     notes: item.notes ?? '',
   })),
   steps: (revision.steps ?? []).map((step) => ({
+    rowKey: nextRowKey(),
     procedure: step.procedure,
     parameter: step.parameter ?? '',
     controlPoint: step.controlPoint ?? '',
@@ -102,6 +121,7 @@ export const draftFromRevision = (
     notes: step.notes ?? '',
   })),
   allergens: (revision.allergens ?? []).map((allergen) => ({
+    rowKey: nextRowKey(),
     name: allergen.name,
     crossContaminationRisk: allergen.crossContaminationRisk,
     notes: allergen.notes ?? '',

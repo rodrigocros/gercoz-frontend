@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   useTechnicalSheetRevisions,
   useTechnicalSheets,
@@ -20,6 +20,7 @@ import {
 interface SubrecipeSelectProps {
   value: string | null;
   onChange: (revisionId: string | null) => void;
+  initialSheetId?: string | null;
 }
 
 const revisionLabel = (revision: TechnicalSheetRevision): string =>
@@ -27,8 +28,12 @@ const revisionLabel = (revision: TechnicalSheetRevision): string =>
     ? `v${revision.revisionNumber} (substituída)`
     : `v${revision.revisionNumber}`;
 
-export function SubrecipeSelect({ value, onChange }: SubrecipeSelectProps) {
-  const [sheetId, setSheetId] = useState<string | null>(null);
+export function SubrecipeSelect({
+  value,
+  onChange,
+  initialSheetId = null,
+}: SubrecipeSelectProps) {
+  const [sheetId, setSheetId] = useState<string | null>(initialSheetId);
   const { data: sheets } = useTechnicalSheets({ isActive: true });
   const { data: revisions } = useTechnicalSheetRevisions(sheetId ?? '');
 
@@ -40,6 +45,19 @@ export function SubrecipeSelect({ value, onChange }: SubrecipeSelectProps) {
   const revisionsLoaded = revisions !== undefined;
   const hasApprovedRevision = approvedRevisions.length > 0;
 
+  const sheetItems = activeSheets.map((sheet) => ({
+    value: sheet.id,
+    label: `${sheet.code} — ${sheet.name}`,
+  }));
+  const revisionItems = approvedRevisions.map((revision) => ({
+    value: revision.id,
+    label: revisionLabel(revision),
+  }));
+
+  useEffect(() => {
+    setSheetId(initialSheetId);
+  }, [initialSheetId]);
+
   const handleSheetChange = (nextSheetId: string | null) => {
     setSheetId(nextSheetId);
     onChange(null);
@@ -49,7 +67,11 @@ export function SubrecipeSelect({ value, onChange }: SubrecipeSelectProps) {
     <div className="space-y-3">
       <div className="space-y-1.5">
         <span className="text-sm font-medium">Subreceita</span>
-        <Select value={sheetId} onValueChange={handleSheetChange}>
+        <Select
+          value={sheetId}
+          items={sheetItems}
+          onValueChange={handleSheetChange}
+        >
           <SelectTrigger
             aria-label="Ficha da subreceita"
             className="h-11 w-full"
@@ -75,6 +97,7 @@ export function SubrecipeSelect({ value, onChange }: SubrecipeSelectProps) {
           <span className="text-sm font-medium">Revisão</span>
           <Select
             value={value}
+            items={revisionItems}
             onValueChange={(next) => onChange(next as string)}
           >
             <SelectTrigger

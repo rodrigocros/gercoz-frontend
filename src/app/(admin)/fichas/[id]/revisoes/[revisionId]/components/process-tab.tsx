@@ -1,6 +1,7 @@
 'use client';
 
 import type { DraftState, DraftStep } from '@/lib/sheet-payload';
+import { nextRowKey } from '@/lib/sheet-payload';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,6 +12,7 @@ interface ProcessTabProps {
 }
 
 const blankStep = (): DraftStep => ({
+  rowKey: nextRowKey(),
   procedure: '',
   parameter: '',
   controlPoint: '',
@@ -70,7 +72,7 @@ export default function ProcessTab({ draft, onChange }: ProcessTabProps) {
 
           return (
             <li
-              key={index}
+              key={step.rowKey ?? index}
               className="space-y-3 rounded-lg border border-border p-3"
             >
               <div className="grid gap-3 sm:grid-cols-2">

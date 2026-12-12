@@ -6,6 +6,7 @@ import type {
   Unit,
 } from '@/types/technical-sheet';
 import type { DraftAllergen, DraftItem, DraftState } from '@/lib/sheet-payload';
+import { nextRowKey } from '@/lib/sheet-payload';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -38,9 +39,11 @@ interface FormulationTabProps {
 }
 
 const blankItem = (): DraftItem => ({
+  rowKey: nextRowKey(),
   kind: 'INGREDIENT',
   ingredientId: null,
   subrecipeRevisionId: null,
+  subrecipeSheetId: null,
   base: 'PC',
   quantity: '',
   unit: 'KG',
@@ -50,6 +53,7 @@ const blankItem = (): DraftItem => ({
 });
 
 const blankAllergen = (): DraftAllergen => ({
+  rowKey: nextRowKey(),
   name: '',
   crossContaminationRisk: false,
   notes: '',
@@ -127,7 +131,7 @@ export default function FormulationTab({
 
           return (
             <li
-              key={index}
+              key={item.rowKey ?? index}
               className="space-y-3 rounded-lg border border-border p-3"
             >
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -168,6 +172,7 @@ export default function FormulationTab({
                   {item.kind === 'SUBRECIPE' ? (
                     <SubrecipeSelect
                       value={item.subrecipeRevisionId}
+                      initialSheetId={item.subrecipeSheetId}
                       onChange={(revisionId) =>
                         updateItem(index, {
                           kind: 'SUBRECIPE',
@@ -316,7 +321,7 @@ export default function FormulationTab({
 
             return (
               <li
-                key={index}
+                key={allergen.rowKey ?? index}
                 className="space-y-3 rounded-lg border border-border p-3"
               >
                 <div className="space-y-1.5">
