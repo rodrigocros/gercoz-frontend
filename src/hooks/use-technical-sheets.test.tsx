@@ -63,9 +63,12 @@ describe('use-technical-sheets (leitura)', () => {
 });
 
 describe('use-technical-sheets (escrita)', () => {
-  const qcWrapper = (qc: QueryClient) => ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-  );
+  const qcWrapper = (qc: QueryClient) => {
+    function QcWrapper({ children }: { children: ReactNode }) {
+      return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+    }
+    return QcWrapper;
+  };
 
   it('cria ficha e invalida a lista', async () => {
     const qc = new QueryClient();
