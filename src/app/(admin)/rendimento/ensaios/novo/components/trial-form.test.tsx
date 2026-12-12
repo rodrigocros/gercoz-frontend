@@ -179,6 +179,9 @@ describe('TrialForm', () => {
     expect(screen.getByLabelText('Caldo')).toHaveValue('');
     expect(screen.getByLabelText('Lote')).toHaveValue('');
     expect(screen.getByLabelText('Observações')).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Insumo' })).toHaveTextContent(
+      'Frango inteiro',
+    );
     expect(screen.getByLabelText('Operador')).toHaveValue('Ana');
     expect(screen.getByLabelText('Método')).toHaveValue('Assado');
     expect(screen.getByLabelText('Equipamento')).toHaveValue('Forno');

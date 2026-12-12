@@ -23,9 +23,17 @@ export default function IngredientSelect({
 }: IngredientSelectProps) {
   const { data } = useIngredients({ isActive: true });
   const ingredients = (data ?? []) as Ingredient[];
+  const items = ingredients.map((ingredient) => ({
+    label: ingredient.name,
+    value: ingredient.id,
+  }));
 
   return (
-    <Select value={value} onValueChange={(next) => onChange(next as string)}>
+    <Select
+      items={items}
+      value={value}
+      onValueChange={(next) => onChange(next as string)}
+    >
       <SelectTrigger aria-label={ariaLabel} className="h-11 w-full">
         <SelectValue placeholder="Selecione o insumo" />
       </SelectTrigger>
