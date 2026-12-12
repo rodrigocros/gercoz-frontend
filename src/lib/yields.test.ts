@@ -264,4 +264,27 @@ describe('factorToFormValues / toFactorInput', () => {
     expect(input.sourceRef).toBeUndefined();
     expect(input.notes).toBeUndefined();
   });
+
+  it('rejeita value vazio ou inválido', () => {
+    const values = {
+      ingredientId: 'ing-1',
+      kind: 'FC',
+      value: '',
+      cut: '',
+      method: '',
+      equipment: '',
+      weighingPoint: '',
+      source: '',
+      sourceRef: '',
+      sampleSize: '',
+      validFrom: '',
+      validTo: '',
+      notes: '',
+    };
+
+    expect(() => toFactorInput(values)).toThrow('Valor do fator inválido');
+    expect(() => toFactorInput({ ...values, value: 'abc' })).toThrow(
+      'Valor do fator inválido',
+    );
+  });
 });

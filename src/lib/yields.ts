@@ -60,7 +60,7 @@ export const formatFactorWindow = (
 };
 
 export const factorSourceLabel = (
-  source: string | null | undefined,
+  source: 'FACTOR' | 'MANUAL' | 'MIXED' | null | undefined,
 ): string => {
   switch (source) {
     case 'FACTOR':
@@ -163,9 +163,14 @@ export const factorToFormValues = (factor: YieldFactor): FactorFormValues => ({
 });
 
 export const toFactorInput = (values: FactorFormValues): FactorInput => {
+  const value = parseDecimal(values.value);
+  if (value === undefined) {
+    throw new Error('Valor do fator inválido');
+  }
+
   const input: FactorInput = {
     kind: values.kind as FactorKind,
-    value: parseDecimal(values.value) ?? 0,
+    value,
   };
 
   const ingredientId = optionalText(values.ingredientId);
