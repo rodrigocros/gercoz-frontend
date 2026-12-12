@@ -45,6 +45,9 @@ export interface SheetItem {
   unit: Unit;
   fc: number | null;
   fco: number | null;
+  factorId?: string | null;
+  fcoFactorId?: string | null;
+  factorSource?: 'FACTOR' | 'MANUAL' | 'MIXED' | null;
   notes: string | null;
   ingredient?: {
     id: string;
@@ -148,6 +151,8 @@ export interface RevisionItemPayload {
   unit: Unit;
   fc?: number;
   fco?: number;
+  factorId?: string;
+  fcoFactorId?: string;
   notes?: string;
 }
 

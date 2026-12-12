@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import IngredientSelect from './ingredient-select';
+import IngredientSelect from '@/components/ingredient-select';
 import SubrecipeSelect from './subrecipe-select';
 
 const BASES: { value: MeasurementBase; label: string }[] = [
