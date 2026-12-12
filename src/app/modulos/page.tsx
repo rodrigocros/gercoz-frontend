@@ -6,6 +6,7 @@ const ROLE_LABELS: Record<string, string> = {
   ADMIN: 'Admin',
   CASHIER: 'Caixa',
   COOK: 'Cozinheiro',
+  CHEF: 'Chef',
 };
 
 interface Module {
@@ -25,6 +26,7 @@ const MODULE_CONFIG: Record<string, Module[]> = {
     { title: 'Pedidos', subtitle: 'Em aberto', icon: '📋', href: '/pdv/orders' },
     { title: 'Cardápio', subtitle: 'Menu digital', icon: '🍕', href: '/menu' },
     { title: 'KDS', subtitle: 'Cozinha', icon: '👨‍🍳', href: '/kds' },
+    { title: 'Fichas Técnicas', subtitle: 'Formulação e custos', icon: '📋', href: '/fichas' },
   ],
   CASHIER: [
     { title: 'PDV', subtitle: 'Ponto de venda', icon: '🛒', href: '/pdv' },
@@ -33,6 +35,9 @@ const MODULE_CONFIG: Record<string, Module[]> = {
   ],
   COOK: [
     { title: 'KDS', subtitle: 'Cozinha', icon: '👨‍🍳', href: '/kds' },
+  ],
+  CHEF: [
+    { title: 'Fichas Técnicas', subtitle: 'Formulação e custos', icon: '📋', href: '/fichas' },
   ],
 };
 

@@ -69,4 +69,24 @@ describe('ModulosPage', () => {
     expect(mockLogout).toHaveBeenCalled();
     expect(mockPush).toHaveBeenCalledWith('/auth');
   });
+
+  it('mostra o card Fichas Técnicas para ADMIN e navega para /fichas', () => {
+    renderWithRole('ADMIN');
+    expect(screen.getByText('Fichas Técnicas')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Fichas Técnicas'));
+    expect(mockPush).toHaveBeenCalledWith('/fichas');
+  });
+
+  it('mostra o card Fichas Técnicas e o rótulo Chef para CHEF', () => {
+    renderWithRole('CHEF');
+    expect(screen.getByText('Chef')).toBeInTheDocument();
+    expect(screen.getByText('Fichas Técnicas')).toBeInTheDocument();
+    expect(screen.queryByText('Fornecedor')).not.toBeInTheDocument();
+    expect(screen.queryByText('Dashboard')).not.toBeInTheDocument();
+  });
+
+  it('não mostra Fichas Técnicas para COOK nem CASHIER', () => {
+    renderWithRole('COOK');
+    expect(screen.queryByText('Fichas Técnicas')).not.toBeInTheDocument();
+  });
 });
