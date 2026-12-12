@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useUpdateProductionOrder } from '@/hooks/use-production';
 import { buildPlanningInput } from '@/lib/production';
-import { extractApiError } from '@/lib/api-error';
+import { extractApiError, isConflictError } from '@/lib/api-error';
 import { isoToDateTimeLocal } from '@/lib/datetime';
 import type { PlanningValues, ProductionOrderDetail } from '@/types/production';
 import { Button } from '@/components/ui/button';
@@ -24,9 +24,6 @@ interface PlanningDialogProps {
   onOpenChange: (open: boolean) => void;
   onConflict?: () => void;
 }
-
-const isConflict = (error: unknown): boolean =>
-  (error as { response?: { status?: number } }).response?.status === 409;
 
 const formatDecimalInput = (value: number | null): string =>
   value === null ? '' : String(value).replace('.', ',');
@@ -110,7 +107,7 @@ export default function PlanningDialog({
       onOpenChange(false);
     } catch (err) {
       setError(extractApiError(err));
-      if (isConflict(err)) onConflict?.();
+      if (isConflictError(err)) onConflict?.();
     }
   };
 

@@ -10,3 +10,6 @@ export const extractApiError = (error: unknown): string => {
 
   return FALLBACK_MESSAGE;
 };
+
+export const isConflictError = (error: unknown): boolean =>
+  (error as { response?: { status?: number } }).response?.status === 409;

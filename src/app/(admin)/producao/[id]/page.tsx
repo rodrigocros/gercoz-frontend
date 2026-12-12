@@ -19,15 +19,12 @@ import {
 } from '@/lib/production';
 import { formatBRL, formatQuantity } from '@/lib/number';
 import { formatDateTime } from '@/lib/datetime';
-import { extractApiError } from '@/lib/api-error';
+import { extractApiError, isConflictError } from '@/lib/api-error';
 import type { ProductionRole } from '@/types/production';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import PlanningDialog from './components/planning-dialog';
-
-const isConflict = (error: unknown): boolean =>
-  (error as { response?: { status?: number } }).response?.status === 409;
 
 function SummaryItem({
   label,
@@ -101,7 +98,7 @@ export default function ProducaoDetalhePage() {
       setStartOpen(false);
     } catch (error) {
       setStartError(extractApiError(error));
-      if (isConflict(error)) refetch();
+      if (isConflictError(error)) refetch();
     }
   };
 
@@ -112,7 +109,7 @@ export default function ProducaoDetalhePage() {
       setCancelOpen(false);
     } catch (error) {
       setCancelError(extractApiError(error));
-      if (isConflict(error)) refetch();
+      if (isConflictError(error)) refetch();
     }
   };
 
@@ -296,6 +293,7 @@ export default function ProducaoDetalhePage() {
         title="Cancelar lote?"
         description={`O lote ${order.code} será cancelado e não poderá ser retomado.`}
         confirmLabel="Confirmar"
+        confirmVariant="destructive"
         error={cancelError ?? undefined}
         confirmDisabled={cancel.isPending}
         onConfirm={handleCancel}
