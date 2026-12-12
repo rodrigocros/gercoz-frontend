@@ -16,6 +16,7 @@ export interface ConfirmDialogProps {
   title: string;
   description: string;
   confirmLabel?: string;
+  error?: string;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
 }
@@ -25,6 +26,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = 'Confirmar',
+  error,
   onConfirm,
   onOpenChange,
 }: ConfirmDialogProps) {
@@ -35,6 +37,11 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" className="h-11" />}>
             Cancelar
@@ -42,10 +49,7 @@ export function ConfirmDialog({
           <Button
             variant="destructive"
             className="h-11"
-            onClick={() => {
-              onConfirm();
-              onOpenChange(false);
-            }}
+            onClick={onConfirm}
           >
             {confirmLabel}
           </Button>

@@ -57,7 +57,24 @@ describe('FichasPage', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Desativar' })[0]);
     expect(screen.getByText('Desativar ficha?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
-    expect(mockDeactivate).toHaveBeenCalledWith('s1');
+    expect(mockDeactivate).toHaveBeenCalledWith('s1', expect.any(Object));
+  });
+
+  it('mantém o diálogo aberto e mostra o erro quando a desativação falha', () => {
+    mockDeactivate.mockImplementationOnce(
+      (_id: string, options?: { onError?: (error: unknown) => void }) => {
+        options?.onError?.({
+          response: { data: { message: 'Não foi possível desativar' } },
+        });
+      },
+    );
+    render(<FichasPage />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Desativar' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Não foi possível desativar',
+    );
+    expect(screen.getByText('Desativar ficha?')).toBeInTheDocument();
   });
 
   it('inclui inativas quando o filtro é desligado', () => {

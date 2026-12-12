@@ -9,6 +9,7 @@ import {
 } from '@/hooks/use-technical-sheets';
 import type { TechnicalSheet } from '@/types/technical-sheet';
 import { revisionStatusLabel, revisionStatusVariant } from '@/lib/sheet-status';
+import { extractApiError } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -33,6 +34,7 @@ export default function FichasPage() {
   const [mostrarInativas, setMostrarInativas] = useState(false);
   const [sheetToDeactivate, setSheetToDeactivate] =
     useState<TechnicalSheet | null>(null);
+  const [deactivateError, setDeactivateError] = useState<string | null>(null);
 
   const { data: sheets = [], isLoading } = useTechnicalSheets({
     isActive: mostrarInativas ? undefined : true,
@@ -149,7 +151,10 @@ export default function FichasPage() {
                           size="sm"
                           variant="destructive"
                           className="h-11"
-                          onClick={() => setSheetToDeactivate(sheet)}
+                          onClick={() => {
+                            setDeactivateError(null);
+                            setSheetToDeactivate(sheet);
+                          }}
                         >
                           Desativar
                         </Button>
@@ -172,13 +177,19 @@ export default function FichasPage() {
             : ''
         }
         confirmLabel="Confirmar"
+        error={deactivateError ?? undefined}
         onConfirm={() => {
-          if (sheetToDeactivate) {
-            deactivate.mutate(sheetToDeactivate.id);
-          }
+          if (!sheetToDeactivate) return;
+          deactivate.mutate(sheetToDeactivate.id, {
+            onSuccess: () => setSheetToDeactivate(null),
+            onError: (error) => setDeactivateError(extractApiError(error)),
+          });
         }}
         onOpenChange={(open) => {
-          if (!open) setSheetToDeactivate(null);
+          if (!open) {
+            setSheetToDeactivate(null);
+            setDeactivateError(null);
+          }
         }}
       />
     </div>
