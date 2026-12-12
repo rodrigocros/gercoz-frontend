@@ -6,12 +6,20 @@ import {
   useTechnicalSheet,
   useTechnicalSheetRevisions,
   useTechnicalSheetRevision,
+  useCreateTechnicalSheet,
+  useUpdateRevision,
+  useSubmitRevision,
+  useApproveRevision,
+  useExportRevisionCsv,
+  useDeactivateTechnicalSheet,
 } from './use-technical-sheets';
 import { api } from '@/lib/api';
+import { downloadBlob } from '@/lib/download';
 
 jest.mock('@/lib/api', () => ({
   api: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), delete: jest.fn() },
 }));
+jest.mock('@/lib/download');
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -49,5 +57,58 @@ describe('use-technical-sheets (leitura)', () => {
     const { result } = renderHook(() => useTechnicalSheetRevision('s1', 'r1'), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(api.get).toHaveBeenCalledWith('/technical-sheets/s1/revisions/r1');
+  });
+});
+
+describe('use-technical-sheets (escrita)', () => {
+  const qcWrapper = (qc: QueryClient) => ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+  );
+
+  it('cria ficha e invalida a lista', async () => {
+    const qc = new QueryClient();
+    const invalidateSpy = jest.spyOn(qc, 'invalidateQueries');
+    (api.post as jest.Mock).mockResolvedValueOnce({ data: { id: 's9', revisions: [{ id: 'r9' }] } });
+    const { result } = renderHook(() => useCreateTechnicalSheet(), { wrapper: qcWrapper(qc) });
+    await result.current.mutateAsync({ code: 'PROT-002', name: 'Molho', revision: {} });
+    expect(api.post).toHaveBeenCalledWith('/technical-sheets', { code: 'PROT-002', name: 'Molho', revision: {} });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['technical-sheets'] });
+  });
+
+  it('salva rascunho com PATCH', async () => {
+    (api.patch as jest.Mock).mockResolvedValueOnce({ data: {} });
+    const { result } = renderHook(() => useUpdateRevision(), { wrapper });
+    await result.current.mutateAsync({ sheetId: 's1', revisionId: 'r1', plannedPortions: 24 });
+    expect(api.patch).toHaveBeenCalledWith('/technical-sheets/s1/revisions/r1', { plannedPortions: 24 });
+  });
+
+  it('envia para revisão e aprova sem corpo', async () => {
+    (api.post as jest.Mock).mockResolvedValue({ data: {} });
+    const submit = renderHook(() => useSubmitRevision(), { wrapper });
+    await submit.result.current.mutateAsync({ sheetId: 's1', revisionId: 'r2' });
+    expect(api.post).toHaveBeenCalledWith('/technical-sheets/s1/revisions/r2/submit');
+
+    const approve = renderHook(() => useApproveRevision(), { wrapper });
+    await approve.result.current.mutateAsync({ sheetId: 's1', revisionId: 'r2' });
+    expect(api.post).toHaveBeenCalledWith('/technical-sheets/s1/revisions/r2/approve');
+  });
+
+  it('exporta CSV como blob e baixa com o nome pedido', async () => {
+    const blob = new Blob(['Ficha;PROT-001']);
+    (api.get as jest.Mock).mockResolvedValueOnce({ data: blob });
+    const { result } = renderHook(() => useExportRevisionCsv(), { wrapper });
+    await result.current.mutateAsync({ sheetId: 's1', revisionId: 'r1', filename: 'PROT-001-r1.csv' });
+    expect(api.get).toHaveBeenCalledWith('/technical-sheets/s1/revisions/r1/export', {
+      params: { format: 'csv' },
+      responseType: 'blob',
+    });
+    expect(downloadBlob).toHaveBeenCalledWith(blob, 'PROT-001-r1.csv');
+  });
+
+  it('desativa ficha com DELETE', async () => {
+    (api.delete as jest.Mock).mockResolvedValueOnce({ data: null });
+    const { result } = renderHook(() => useDeactivateTechnicalSheet(), { wrapper });
+    await result.current.mutateAsync('s1');
+    expect(api.delete).toHaveBeenCalledWith('/technical-sheets/s1');
   });
 });
