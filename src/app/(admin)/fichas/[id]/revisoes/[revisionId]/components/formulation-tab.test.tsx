@@ -166,7 +166,9 @@ describe('FormulationTab', () => {
       />,
     );
 
-    const link = screen.getByRole('link', { name: 'Fatores do insumo' });
+    const link = screen.getByRole('link', {
+      name: 'Fatores do insumo (abre em nova aba)',
+    });
     expect(link).toHaveAttribute('href', '/rendimento?ingrediente=ing-1');
     expect(link).toHaveAttribute('target', '_blank');
   });

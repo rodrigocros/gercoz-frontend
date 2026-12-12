@@ -143,6 +143,7 @@ export default function TrialForm() {
 
   const update = (field: keyof FormValues, value: string) => {
     setValues((prev) => ({ ...prev, [field]: value }));
+    if (apiError) setApiError(null);
     setErrors((prev) => {
       if (!prev[field]) return prev;
       const next = { ...prev };

@@ -97,7 +97,9 @@ describe('RevisionView', () => {
     expect(screen.getByText('1,5')).toBeInTheDocument();
     expect(screen.getByText('1,2')).toBeInTheDocument();
 
-    const links = screen.getAllByRole('link', { name: 'Fatores do insumo' });
+    const links = screen.getAllByRole('link', {
+      name: 'Fatores do insumo (abre em nova aba)',
+    });
     expect(links).toHaveLength(3);
     links.forEach((link) => {
       expect(link.getAttribute('href')).toContain(

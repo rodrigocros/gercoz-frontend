@@ -104,6 +104,7 @@ export default function RevisionView({
                               href={`/rendimento?ingrediente=${item.ingredientId}`}
                               target="_blank"
                               rel="noreferrer"
+                              aria-label="Fatores do insumo (abre em nova aba)"
                               className="inline-flex h-11 w-fit items-center text-xs font-medium text-primary underline-offset-4 hover:underline"
                             >
                               Fatores do insumo

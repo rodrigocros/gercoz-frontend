@@ -140,6 +140,31 @@ describe('TrialForm', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('limpa o erro da API ao corrigir um campo e preserva os valores', async () => {
+    mockMutateAsync.mockRejectedValue({
+      response: { data: { message: 'PB deve ser maior que zero' } },
+    });
+    const user = userEvent.setup();
+    render(<TrialForm />);
+
+    await fillRequired(user);
+    await user.click(
+      screen.getByRole('button', { name: 'Registrar ensaio' }),
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'PB deve ser maior que zero',
+    );
+
+    await user.clear(screen.getByLabelText('PB'));
+    await user.type(screen.getByLabelText('PB'), '6,2');
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('PB')).toHaveValue('6,2');
+    expect(screen.getByLabelText('PL')).toHaveValue('5');
+    expect(screen.getByLabelText('PC')).toHaveValue('3,6');
+  });
+
   it('limpa as massas e mantém insumo e metadados ao registrar outro ensaio', async () => {
     mockMutateAsync.mockResolvedValue({
       fc: 1.1,
