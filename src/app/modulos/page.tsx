@@ -28,6 +28,7 @@ const MODULE_CONFIG: Record<string, Module[]> = {
     { title: 'KDS', subtitle: 'Cozinha', icon: '👨‍🍳', href: '/kds' },
     { title: 'Fichas Técnicas', subtitle: 'Formulação e custos', icon: '📋', href: '/fichas' },
     { title: 'Rendimento', subtitle: 'Fatores e ensaios', icon: '⚖️', href: '/rendimento' },
+    { title: 'Produção', subtitle: 'Lotes e diário', icon: '🍲', href: '/producao' },
   ],
   CASHIER: [
     { title: 'PDV', subtitle: 'Ponto de venda', icon: '🛒', href: '/pdv' },
@@ -40,6 +41,7 @@ const MODULE_CONFIG: Record<string, Module[]> = {
   CHEF: [
     { title: 'Fichas Técnicas', subtitle: 'Formulação e custos', icon: '📋', href: '/fichas' },
     { title: 'Rendimento', subtitle: 'Fatores e ensaios', icon: '⚖️', href: '/rendimento' },
+    { title: 'Produção', subtitle: 'Lotes e diário', icon: '🍲', href: '/producao' },
   ],
 };
 

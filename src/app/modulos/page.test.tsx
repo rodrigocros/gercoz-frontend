@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import ModulosPage from './page';
 import { useAuth } from '@/contexts/auth-context';
 import { useRouter } from 'next/navigation';
@@ -108,5 +108,25 @@ describe('ModulosPage', () => {
 
     renderWithRole('CASHIER');
     expect(screen.queryByText('Rendimento')).not.toBeInTheDocument();
+  });
+
+  it('mostra o card Produção para ADMIN e navega para /producao', () => {
+    renderWithRole('ADMIN');
+    expect(screen.getByText('Produção')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Produção'));
+    expect(mockPush).toHaveBeenCalledWith('/producao');
+  });
+
+  it('mostra o card Produção para CHEF', () => {
+    renderWithRole('CHEF');
+    expect(screen.getByText('Produção')).toBeInTheDocument();
+  });
+
+  it('não mostra Produção para COOK nem CASHIER', () => {
+    renderWithRole('COOK');
+    expect(screen.queryByText('Produção')).not.toBeInTheDocument();
+    cleanup();
+    renderWithRole('CASHIER');
+    expect(screen.queryByText('Produção')).not.toBeInTheDocument();
   });
 });
