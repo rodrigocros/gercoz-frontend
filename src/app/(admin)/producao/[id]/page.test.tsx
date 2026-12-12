@@ -1,0 +1,198 @@
+import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
+import ProducaoDetalhePage from './page';
+import {
+  useProductionOrder,
+  useStartProductionOrder,
+  useCancelProductionOrder,
+  useExportProductionOrderCsv,
+} from '@/hooks/use-production';
+import { useAuth } from '@/contexts/auth-context';
+import { useParams } from 'next/navigation';
+import type { ProductionOrderDetail } from '@/types/production';
+
+jest.mock('@/hooks/use-production', () => ({
+  useProductionOrder: jest.fn(),
+  useStartProductionOrder: jest.fn(),
+  useCancelProductionOrder: jest.fn(),
+  useExportProductionOrderCsv: jest.fn(),
+}));
+
+jest.mock('@/contexts/auth-context', () => ({ useAuth: jest.fn() }));
+jest.mock('next/navigation', () => ({ useParams: jest.fn() }));
+
+jest.mock('./components/planning-dialog', () => ({
+  __esModule: true,
+  default: ({ open }: { open: boolean }) => (open ? <div role="dialog" /> : null),
+}));
+
+const mockRefetch = jest.fn();
+const mockStart = jest.fn();
+const mockCancel = jest.fn();
+const mockExport = jest.fn();
+
+const detail: ProductionOrderDetail = {
+  id: 'o1',
+  restaurantId: 'r1',
+  code: 'LOTE-1',
+  status: 'PLANNED',
+  sheetRevisionId: 'rev-1',
+  plannedWeight: 3.6,
+  plannedPortions: 24,
+  actualWeight: 3,
+  actualPortions: 22,
+  rejectedPortions: 0,
+  leftoverWeight: 0.2,
+  leftoverDestination: 'Descartado',
+  packagingCost: null,
+  otherCosts: null,
+  equipment: null,
+  program: null,
+  gn: null,
+  batches: null,
+  shift: null,
+  team: null,
+  startAt: '2026-12-10T08:00:00.000Z',
+  endAt: null,
+  notes: null,
+  version: 3,
+  createdBy: 'u1',
+  closedBy: null,
+  closedAt: null,
+  createdAt: '2026-12-09T08:00:00.000Z',
+  updatedAt: '2026-12-09T08:00:00.000Z',
+  sheet: {
+    id: 'sh1',
+    code: 'PROT-001',
+    name: 'Peito de frango desfiado',
+  },
+  revision: {
+    id: 'rev-1',
+    revisionNumber: 1,
+    status: 'APPROVED',
+    yieldWeight: 3.6,
+    yieldUnit: 'KG',
+    standardPortion: 150,
+    portionUnit: 'G',
+    plannedPortions: 24,
+    leftoverPolicy: 'ALL_TO_PORTIONS',
+    approvedAt: '2026-12-01T00:00:00.000Z',
+  },
+  consumptions: [],
+  controls: [],
+  summary: {
+    plannedWeight: 3.6,
+    plannedPortions: 24,
+    actualWeight: 3,
+    actualPortions: 22,
+    rejectedPortions: 0,
+    conformingPortions: 22,
+    adherence: 22 / 24,
+    deviationPortions: -2,
+    leftoverWeight: 0.2,
+    leftoverValue: 4,
+    costTotal: 40,
+    costComplete: false,
+    missingPrices: ['Farinha'],
+    costPerPortion: 1.82,
+  },
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  (useParams as jest.Mock).mockReturnValue({ id: 'o1' });
+  (useAuth as jest.Mock).mockReturnValue({ user: { role: 'ADMIN' } });
+  (useProductionOrder as jest.Mock).mockReturnValue({
+    data: detail,
+    isLoading: false,
+    refetch: mockRefetch,
+  });
+  (useStartProductionOrder as jest.Mock).mockReturnValue({
+    mutateAsync: mockStart,
+    isPending: false,
+  });
+  (useCancelProductionOrder as jest.Mock).mockReturnValue({
+    mutateAsync: mockCancel,
+    isPending: false,
+  });
+  (useExportProductionOrderCsv as jest.Mock).mockReturnValue({
+    mutateAsync: mockExport,
+    isPending: false,
+  });
+});
+
+describe('ProducaoDetalhePage', () => {
+  it('mostra resumo, aviso de custo incompleto e ações de PLANNED', () => {
+    render(<ProducaoDetalhePage />);
+    expect(screen.getByText('LOTE-1')).toBeInTheDocument();
+    expect(screen.getByText('91,7%')).toBeInTheDocument();
+    expect(screen.getByText('-2')).toBeInTheDocument();
+    expect(screen.getByText(/Custo incompleto/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Editar planejamento' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Iniciar' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Cancelar lote' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Exportar CSV' }),
+    ).toBeInTheDocument();
+  });
+
+  it('em CLOSED só oferece exportar', () => {
+    (useProductionOrder as jest.Mock).mockReturnValue({
+      data: { ...detail, status: 'CLOSED' },
+      isLoading: false,
+    });
+    render(<ProducaoDetalhePage />);
+    expect(
+      screen.getByRole('button', { name: 'Exportar CSV' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Iniciar' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Editar planejamento' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('COOK não vê ações de escrita', () => {
+    (useAuth as jest.Mock).mockReturnValue({ user: { role: 'COOK' } });
+    render(<ProducaoDetalhePage />);
+    expect(
+      screen.queryByRole('button', { name: 'Iniciar' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Exportar CSV' }),
+    ).toBeInTheDocument();
+  });
+
+  it('em 409 mostra a mensagem e recarrega o detalhe', async () => {
+    mockStart.mockRejectedValue({
+      response: {
+        data: { message: 'Lote alterado por outro usuário' },
+        status: 409,
+      },
+    });
+    const user = userEvent.setup();
+    render(<ProducaoDetalhePage />);
+    await user.click(screen.getByRole('button', { name: 'Iniciar' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Lote alterado por outro usuário',
+    );
+    expect(mockRefetch).toHaveBeenCalled();
+  });
+
+  it('abre o diálogo de planejamento', async () => {
+    const user = userEvent.setup();
+    render(<ProducaoDetalhePage />);
+    await user.click(
+      screen.getByRole('button', { name: 'Editar planejamento' }),
+    );
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+});

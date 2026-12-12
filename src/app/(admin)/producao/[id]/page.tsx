@@ -1,0 +1,316 @@
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import {
+  useProductionOrder,
+  useStartProductionOrder,
+  useCancelProductionOrder,
+  useExportProductionOrderCsv,
+} from '@/hooks/use-production';
+import { useAuth } from '@/contexts/auth-context';
+import {
+  allowedActions,
+  productionStatusLabel,
+  productionStatusVariant,
+  formatAttainment,
+  formatDeviation,
+} from '@/lib/production';
+import { formatBRL, formatQuantity } from '@/lib/number';
+import { formatDateTime } from '@/lib/datetime';
+import { extractApiError } from '@/lib/api-error';
+import type { ProductionRole } from '@/types/production';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import PlanningDialog from './components/planning-dialog';
+
+const isConflict = (error: unknown): boolean =>
+  (error as { response?: { status?: number } }).response?.status === 409;
+
+function SummaryItem({
+  label,
+  value,
+}: {
+  label: string;
+  value: ReactNode;
+}) {
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="text-sm font-medium">{value}</p>
+    </div>
+  );
+}
+
+export default function ProducaoDetalhePage() {
+  const { id } = useParams<{ id: string }>();
+  const {
+    data: order,
+    isLoading,
+    isError,
+    error: queryError,
+    refetch,
+  } = useProductionOrder(id);
+  const { user } = useAuth();
+
+  const start = useStartProductionOrder();
+  const cancel = useCancelProductionOrder();
+  const exportCsv = useExportProductionOrderCsv();
+
+  const [planningOpen, setPlanningOpen] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  if (isLoading) {
+    return <p className="p-6 text-muted-foreground">Carregando...</p>;
+  }
+
+  if (isError || !order) {
+    return (
+      <div className="space-y-3 p-6">
+        <h1 className="text-2xl font-bold">Lote não encontrado</h1>
+        {queryError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {extractApiError(queryError)}
+          </p>
+        ) : null}
+        <Link
+          href="/producao"
+          className="inline-flex h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Voltar para produção
+        </Link>
+      </div>
+    );
+  }
+
+  const actions = allowedActions(
+    order.status,
+    user?.role as ProductionRole,
+  );
+
+  const handleStart = async () => {
+    setStartError(null);
+    try {
+      await start.mutateAsync(order.id);
+      setStartOpen(false);
+    } catch (error) {
+      setStartError(extractApiError(error));
+      if (isConflict(error)) refetch();
+    }
+  };
+
+  const handleCancel = async () => {
+    setCancelError(null);
+    try {
+      await cancel.mutateAsync(order.id);
+      setCancelOpen(false);
+    } catch (error) {
+      setCancelError(extractApiError(error));
+      if (isConflict(error)) refetch();
+    }
+  };
+
+  const handleExport = async () => {
+    setExportError(null);
+    try {
+      await exportCsv.mutateAsync({ id: order.id, code: order.code });
+    } catch (error) {
+      setExportError(extractApiError(error));
+    }
+  };
+
+  return (
+    <div className="p-6">
+      <Link
+        href="/producao"
+        className="mb-4 inline-flex h-11 items-center gap-2 text-sm text-primary underline-offset-4 hover:underline"
+      >
+        ← Produção
+      </Link>
+
+      <header className="mb-4 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold">{order.code}</h1>
+          <Badge variant={productionStatusVariant(order.status)}>
+            {productionStatusLabel(order.status)}
+          </Badge>
+        </div>
+        <p className="text-lg">
+          {order.sheet.code} — rev. {order.revision.revisionNumber}
+        </p>
+        <p className="text-sm text-muted-foreground">{order.sheet.name}</p>
+        <div className="text-sm text-muted-foreground">
+          Criado em {formatDateTime(order.createdAt)}
+          {order.startAt ? (
+            <> · Início {formatDateTime(order.startAt)}</>
+          ) : null}
+          {order.endAt ? <> · Fim {formatDateTime(order.endAt)}</> : null}
+        </div>
+      </header>
+
+      {exportError ? (
+        <p role="alert" className="mb-3 text-sm text-destructive">
+          {exportError}
+        </p>
+      ) : null}
+
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        {actions.includes('edit-plan') ? (
+          <Button className="h-11" onClick={() => setPlanningOpen(true)}>
+            Editar planejamento
+          </Button>
+        ) : null}
+        {actions.includes('start') ? (
+          <Button
+            className="h-11"
+            onClick={() => {
+              setStartError(null);
+              setStartOpen(true);
+            }}
+          >
+            Iniciar
+          </Button>
+        ) : null}
+        {actions.includes('cancel') ? (
+          <Button
+            variant="destructive"
+            className="h-11"
+            onClick={() => {
+              setCancelError(null);
+              setCancelOpen(true);
+            }}
+          >
+            Cancelar lote
+          </Button>
+        ) : null}
+        {actions.includes('export') ? (
+          <Button
+            variant="outline"
+            className="h-11"
+            disabled={exportCsv.isPending}
+            onClick={handleExport}
+          >
+            Exportar CSV
+          </Button>
+        ) : null}
+      </div>
+
+      <section className="mt-6">
+        <h2 className="mb-3 text-lg font-semibold">Resumo</h2>
+
+        {order.summary.costComplete === false ? (
+          <p role="status" className="mb-3 text-sm text-amber-600">
+            Custo incompleto — há insumos sem preço.
+            {order.summary.missingPrices.length > 0
+              ? ` Sem preço: ${order.summary.missingPrices.join(', ')}`
+              : ''}
+          </p>
+        ) : null}
+
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <SummaryItem
+            label="Peso planejado"
+            value={formatQuantity(
+              order.summary.plannedWeight,
+              order.revision.yieldUnit,
+            )}
+          />
+          <SummaryItem
+            label="Peso realizado"
+            value={formatQuantity(
+              order.summary.actualWeight,
+              order.revision.yieldUnit,
+            )}
+          />
+          <SummaryItem
+            label="Porções planejadas"
+            value={order.summary.plannedPortions ?? '—'}
+          />
+          <SummaryItem
+            label="Porções realizadas"
+            value={order.summary.actualPortions ?? '—'}
+          />
+          <SummaryItem
+            label="Aderência"
+            value={formatAttainment(order.summary.adherence)}
+          />
+          <SummaryItem
+            label="Desvio (porções)"
+            value={formatDeviation(order.summary.deviationPortions)}
+          />
+          <SummaryItem
+            label="Porções conformes"
+            value={order.summary.conformingPortions ?? '—'}
+          />
+          <SummaryItem
+            label="Porções rejeitadas"
+            value={order.summary.rejectedPortions ?? '—'}
+          />
+          <SummaryItem
+            label="Sobra"
+            value={formatQuantity(
+              order.summary.leftoverWeight,
+              order.revision.yieldUnit,
+            )}
+          />
+          <SummaryItem
+            label="Valor da sobra"
+            value={formatBRL(order.summary.leftoverValue)}
+          />
+          <SummaryItem
+            label="Custo total"
+            value={formatBRL(order.summary.costTotal)}
+          />
+          {order.summary.costPerPortion !== null ? (
+            <SummaryItem
+              label="Custo por porção"
+              value={formatBRL(order.summary.costPerPortion)}
+            />
+          ) : null}
+        </div>
+      </section>
+
+      <ConfirmDialog
+        open={startOpen}
+        title="Iniciar lote?"
+        description={`O lote ${order.code} passará para em andamento.`}
+        confirmLabel="Confirmar"
+        confirmVariant="default"
+        error={startError ?? undefined}
+        confirmDisabled={start.isPending}
+        onConfirm={handleStart}
+        onOpenChange={(open) => {
+          setStartOpen(open);
+          if (!open) setStartError(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={cancelOpen}
+        title="Cancelar lote?"
+        description={`O lote ${order.code} será cancelado e não poderá ser retomado.`}
+        confirmLabel="Confirmar"
+        error={cancelError ?? undefined}
+        confirmDisabled={cancel.isPending}
+        onConfirm={handleCancel}
+        onOpenChange={(open) => {
+          setCancelOpen(open);
+          if (!open) setCancelError(null);
+        }}
+      />
+
+      <PlanningDialog
+        order={order}
+        open={planningOpen}
+        onOpenChange={setPlanningOpen}
+        onConflict={() => refetch()}
+      />
+    </div>
+  );
+}
