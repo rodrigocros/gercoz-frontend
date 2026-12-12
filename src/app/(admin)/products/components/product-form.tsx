@@ -34,6 +34,7 @@ const schema = z.object({
   recipeItems: z.array(recipeItemSchema).min(1, 'Adicione pelo menos 1 ingrediente à receita'),
 });
 
+type FormInput = z.input<typeof schema>;
 type FormData = z.infer<typeof schema>;
 
 interface Props {
@@ -55,7 +56,7 @@ export default function ProductForm({ product, onSuccess }: Props) {
     control,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({
+  } = useForm<FormInput, unknown, FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       name: product?.name ?? '',
@@ -63,7 +64,11 @@ export default function ProductForm({ product, onSuccess }: Props) {
       categoryId: product?.categoryId ?? '',
       salePrice: product?.salePrice ?? 0,
       preparationTime: product?.preparationTime ?? 15,
-      recipeItems: product?.recipeItems ?? [],
+      recipeItems: (product?.recipeItems ?? []).map((i) => ({
+        ingredientId: i.ingredientId,
+        quantity: i.quantity,
+        unit: i.unit as 'G' | 'KG' | 'ML' | 'L' | 'UN',
+      })),
     },
   });
 
@@ -91,15 +96,16 @@ export default function ProductForm({ product, onSuccess }: Props) {
     return watchedItems.reduce((sum, item) => {
       const ing = ingredients.find((i: Ingredient) => i.id === item.ingredientId);
       if (!ing) return sum;
-      let qty = item.quantity;
+      let qty = Number(item.quantity ?? 0);
       if (item.unit === 'G' && ing.unit === 'KG') qty /= 1000;
       if (item.unit === 'ML' && ing.unit === 'L') qty /= 1000;
       return sum + ing.costPrice * qty;
     }, 0);
   }, [watchedItems, ingredients]);
 
-  const margin = watchedSalePrice - calculatedCost;
-  const marginPct = watchedSalePrice > 0 ? (margin / watchedSalePrice) * 100 : 0;
+  const salePrice = Number(watchedSalePrice ?? 0);
+  const margin = salePrice - calculatedCost;
+  const marginPct = salePrice > 0 ? (margin / salePrice) * 100 : 0;
 
   const onSubmit = async (data: FormData) => {
     if (product) {

@@ -27,6 +27,7 @@ const schema = z.object({
   supplierId: z.string().optional(),
 });
 
+type FormInput = z.input<typeof schema>;
 type FormData = z.infer<typeof schema>;
 
 interface Props {
@@ -45,7 +46,7 @@ export default function IngredientForm({ ingredient, onSuccess }: Props) {
     setValue,
     watch,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({
+  } = useForm<FormInput, unknown, FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       name: ingredient?.name ?? '',

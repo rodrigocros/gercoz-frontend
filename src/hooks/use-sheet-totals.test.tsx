@@ -97,7 +97,7 @@ describe('useSheetTotals', () => {
   it('não mantém o spinner preso quando o payload vira null', async () => {
     (api.post as jest.Mock).mockResolvedValue({ data: totals(72) });
     const { result, rerender } = renderHook(({ payload }) => useSheetTotals(payload), {
-      wrapper, initialProps: { payload: payloadA },
+      wrapper, initialProps: { payload: payloadA as typeof payloadA | null },
     });
     await act(async () => { jest.advanceTimersByTime(400); });
     expect(result.current.totals?.costTotal).toBe(72);

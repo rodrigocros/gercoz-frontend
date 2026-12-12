@@ -23,7 +23,7 @@ export default function RoiBarChart({ products }: { products: DashboardProduct[]
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis type="number" tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11 }} />
             <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={90} />
-            <Tooltip formatter={(v: number) => [`${v}%`, 'ROI']} />
+            <Tooltip formatter={(v) => [`${v}%`, 'ROI']} />
             <Bar dataKey="roi" fill="#2563eb" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>

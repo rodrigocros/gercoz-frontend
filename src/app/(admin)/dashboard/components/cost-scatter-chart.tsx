@@ -15,7 +15,7 @@ export default function CostScatterChart({ products }: { products: DashboardProd
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis dataKey="cost" name="Custo" tickFormatter={(v) => `R$${v}`} tick={{ fontSize: 11 }} />
             <YAxis dataKey="price" name="Preço" tickFormatter={(v) => `R$${v}`} tick={{ fontSize: 11 }} />
-            <Tooltip cursor={{ strokeDasharray: '3 3' }} formatter={(v: number) => `R$ ${v.toFixed(2)}`} />
+            <Tooltip cursor={{ strokeDasharray: '3 3' }} formatter={(v) => `R$ ${Number(v ?? 0).toFixed(2)}`} />
             <Scatter data={data} fill="#2563eb" />
           </ScatterChart>
         </ResponsiveContainer>

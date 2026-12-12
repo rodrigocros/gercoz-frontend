@@ -25,6 +25,7 @@ const schema = z.object({
   notes: z.string().optional(),
 });
 
+type FormInput = z.input<typeof schema>;
 type FormData = z.infer<typeof schema>;
 
 function todayISO(): string {
@@ -48,7 +49,7 @@ export default function PurchaseForm({ ingredient, onSuccess }: Props) {
     setValue,
     watch,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({
+  } = useForm<FormInput, unknown, FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       supplierId: ingredient.supplierId ?? '',
