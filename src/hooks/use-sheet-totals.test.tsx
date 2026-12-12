@@ -93,4 +93,22 @@ describe('useSheetTotals', () => {
     expect(result.current.error).toBe('Unidades incompatíveis');
     expect(result.current.totals?.costTotal).toBe(72);
   });
+
+  it('não mantém o spinner preso quando o payload vira null', async () => {
+    (api.post as jest.Mock).mockResolvedValue({ data: totals(72) });
+    const { result, rerender } = renderHook(({ payload }) => useSheetTotals(payload), {
+      wrapper, initialProps: { payload: payloadA },
+    });
+    await act(async () => { jest.advanceTimersByTime(400); });
+    expect(result.current.totals?.costTotal).toBe(72);
+
+    // New payload starts a debounced calculation (spinner turns on)...
+    rerender({ payload: payloadB });
+    expect(result.current.isCalculating).toBe(true);
+
+    // ...but clearing the payload before the timer fires must cancel the spinner.
+    rerender({ payload: null });
+    expect(result.current.isCalculating).toBe(false);
+    expect(result.current.totals?.costTotal).toBe(72);
+  });
 });

@@ -37,7 +37,15 @@ export const useSheetTotals = (
   const serialized = payload ? JSON.stringify(payload) : null;
 
   useEffect(() => {
-    if (!serialized) return;
+    if (!serialized) {
+      // No payload to calculate: invalidate any in-flight request and clear the
+      // transient calculating/error flags so the UI never shows a permanent
+      // spinner. Last known totals are intentionally preserved.
+      seq.current += 1;
+      setIsCalculating(false);
+      setError(null);
+      return;
+    }
 
     const id = ++seq.current;
     const controller = new AbortController();
