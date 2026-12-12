@@ -8,6 +8,7 @@ import type {
 } from '@/types/technical-sheet';
 import { revisionStatusLabel, revisionStatusVariant } from '@/lib/sheet-status';
 import { formatBRL, formatQuantity } from '@/lib/number';
+import { factorSourceLabel, formatFactorValue } from '@/lib/yields';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
@@ -89,18 +90,36 @@ export default function RevisionView({
                     <TableHead>Quantidade</TableHead>
                     <TableHead>FC</TableHead>
                     <TableHead>FCo</TableHead>
+                    <TableHead>Origem</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {items.map((item) => (
                     <TableRow key={item.id}>
-                      <TableCell>{itemLabel(item)}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-col">
+                          <span>{itemLabel(item)}</span>
+                          {item.kind === 'INGREDIENT' && item.ingredientId ? (
+                            <a
+                              href={`/rendimento?ingrediente=${item.ingredientId}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex h-11 w-fit items-center text-xs font-medium text-primary underline-offset-4 hover:underline"
+                            >
+                              Fatores do insumo
+                            </a>
+                          ) : null}
+                        </div>
+                      </TableCell>
                       <TableCell>{item.base}</TableCell>
                       <TableCell>
                         {formatQuantity(item.quantity, item.unit)}
                       </TableCell>
-                      <TableCell>{item.fc ?? '—'}</TableCell>
-                      <TableCell>{item.fco ?? '—'}</TableCell>
+                      <TableCell>{formatFactorValue(item.fc)}</TableCell>
+                      <TableCell>{formatFactorValue(item.fco)}</TableCell>
+                      <TableCell>
+                        {factorSourceLabel(item.factorSource)}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -229,6 +248,10 @@ export default function RevisionView({
               </dd>
             </div>
           </dl>
+
+          <p className="text-sm text-muted-foreground">
+            FC e FCo ficam congelados na aprovação.
+          </p>
         </div>
       </TabsContent>
 

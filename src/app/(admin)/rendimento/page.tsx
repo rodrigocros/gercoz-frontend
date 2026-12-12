@@ -15,7 +15,9 @@ type RendimentoTab = 'fatores' | 'ensaios';
 
 function RendimentoContent() {
   const searchParams = useSearchParams();
-  const [tab, setTab] = useState<RendimentoTab>('fatores');
+  const [tab, setTab] = useState<RendimentoTab>(() =>
+    searchParams.get('aba') === 'ensaios' ? 'ensaios' : 'fatores',
+  );
   const [ingredientId, setIngredientId] = useState(
     () => searchParams.get('ingrediente') ?? '',
   );

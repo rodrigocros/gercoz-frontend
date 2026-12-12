@@ -98,6 +98,20 @@ describe('RendimentoPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('abre na aba Ensaios com ?aba=ensaios', () => {
+    (useSearchParams as jest.Mock).mockReturnValue(
+      new URLSearchParams('aba=ensaios'),
+    );
+
+    render(<RendimentoPage />);
+
+    expect(screen.getByRole('tab', { name: 'Ensaios' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByText('Nenhum ensaio registrado.')).toBeInTheDocument();
+  });
+
   it('aplica o insumo vindo de ?ingrediente=', () => {
     (useSearchParams as jest.Mock).mockReturnValue(
       new URLSearchParams('ingrediente=ing-1'),
