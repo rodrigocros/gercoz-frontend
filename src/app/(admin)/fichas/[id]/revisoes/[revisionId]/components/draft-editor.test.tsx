@@ -1,0 +1,87 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import DraftEditor from './draft-editor';
+import { useTechnicalSheetRevision, useUpdateRevision } from '@/hooks/use-technical-sheets';
+import { useSheetTotals } from '@/hooks/use-sheet-totals';
+import { useIngredients } from '@/hooks/use-ingredients';
+import { useRouter } from 'next/navigation';
+
+jest.mock('@/hooks/use-technical-sheets');
+jest.mock('@/hooks/use-sheet-totals');
+jest.mock('@/hooks/use-ingredients');
+jest.mock('next/navigation', () => ({ useRouter: jest.fn() }));
+
+const mockReplace = jest.fn();
+const mockSave = jest.fn();
+
+const draftRevision = {
+  id: 'r1', sheetId: 's1', revisionNumber: 2, status: 'DRAFT',
+  yieldWeight: 3.6, yieldUnit: 'KG', standardPortion: 150, portionUnit: 'G', plannedPortions: 24,
+  leftoverPolicy: 'ALL_TO_PORTIONS', packagingCost: null, otherCosts: null,
+  items: [{ id: 'i1', revisionId: 'r1', sortOrder: 0, kind: 'INGREDIENT', ingredientId: 'ing-1',
+    subrecipeRevisionId: null, base: 'PC', quantity: 3.6, unit: 'KG', fc: 1.1, fco: 0.72, notes: null }],
+  steps: [], allergens: [],
+};
+
+const totals = {
+  targetUseful: 3.6, scale: 1, yieldWeight: 3.6, yieldUnit: 'KG', standardPortion: 150,
+  portionUnit: 'G', plannedPortions: 24, leftover: 0, costTotal: 72, costComplete: true,
+  costPerPortion: 3, purchaseNeeds: [], missingPrices: [],
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  (useRouter as jest.Mock).mockReturnValue({ replace: mockReplace, push: jest.fn() });
+  (useTechnicalSheetRevision as jest.Mock).mockReturnValue({ data: draftRevision, isLoading: false });
+  (useUpdateRevision as jest.Mock).mockReturnValue({ mutateAsync: mockSave, isPending: false });
+  (useSheetTotals as jest.Mock).mockReturnValue({ totals, isCalculating: false, error: null });
+  (useIngredients as jest.Mock).mockReturnValue({ data: [{ id: 'ing-1', name: 'Frango inteiro', unit: 'KG', isActive: true }] });
+});
+
+describe('DraftEditor', () => {
+  it('mostra totais do servidor no rodapé', () => {
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    expect(screen.getByText('R$ 72,00')).toBeInTheDocument();
+    expect(screen.getByText('R$ 3,00')).toBeInTheDocument();
+  });
+
+  it('avisa preço ausente sem esconder os totais', () => {
+    (useSheetTotals as jest.Mock).mockReturnValue({
+      totals: { ...totals, costComplete: false, missingPrices: ['Frango inteiro'] },
+      isCalculating: false, error: null,
+    });
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    expect(screen.getByText('Custo incompleto — preço ausente: Frango inteiro')).toBeInTheDocument();
+  });
+
+  it('mostra erro de unidade e mantém os últimos totais', () => {
+    (useSheetTotals as jest.Mock).mockReturnValue({
+      totals, isCalculating: false, error: 'Unidades incompatíveis',
+    });
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Unidades incompatíveis');
+    expect(screen.getByText('R$ 72,00')).toBeInTheDocument();
+  });
+
+  it('salva o rascunho com a quantidade digitada com vírgula', async () => {
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    fireEvent.change(screen.getByLabelText('Quantidade 1'), { target: { value: '1,25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
+    await waitFor(() => expect(mockSave).toHaveBeenCalled());
+    expect(mockSave.mock.calls[0][0].items[0].quantity).toBe(1.25);
+  });
+
+  it('oferece cadastro de insumo em nova aba para não perder o rascunho', () => {
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    const link = screen.getByRole('link', { name: 'Cadastrar insumo' });
+    expect(link).toHaveAttribute('href', '/ingredients');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('redireciona revisão não-rascunho para o detalhe', () => {
+    (useTechnicalSheetRevision as jest.Mock).mockReturnValue({
+      data: { ...draftRevision, status: 'APPROVED' }, isLoading: false,
+    });
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    expect(mockReplace).toHaveBeenCalledWith('/fichas/s1');
+  });
+});
