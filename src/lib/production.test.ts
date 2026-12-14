@@ -1,7 +1,10 @@
 import {
-  allowedActions, buildCreateInput, buildPlanningInput, formatAttainment,
-  formatDeviation, productionStatusLabel, productionStatusVariant,
-  suggestedLotCode, validateNewLot,
+  allowedActions, buildCloseInput, buildConsumptionInput,
+  buildConsumptionUpdateInput, buildControlInput, buildCorrectInput,
+  buildCreateInput, buildPlanningInput, formatAttainment, formatDeviation,
+  isOutOfLimits, leftoverPolicyLabel, productionStatusLabel,
+  productionStatusVariant, suggestedLotCode, validateClose,
+  validateConsumption, validateControl, validateCorrect, validateNewLot,
 } from './production';
 
 describe('rótulos e variantes', () => {
@@ -25,10 +28,6 @@ describe('allowedActions', () => {
     expect(allowedActions('PLANNED', 'ADMIN')).toEqual([
       'edit-plan', 'start', 'cancel', 'export',
     ]);
-  });
-
-  it('não oferece corrigir nesta fase', () => {
-    expect(allowedActions('CLOSED', 'ADMIN')).toEqual(['export']);
   });
 
   it('mantém COOK somente leitura', () => {
@@ -123,5 +122,201 @@ describe('formatação do resumo', () => {
     expect(formatDeviation(1)).toBe('+1');
     expect(formatDeviation(0)).toBe('0');
     expect(formatDeviation(null)).toBe('—');
+  });
+});
+
+describe('allowedActions (operação)', () => {
+  it('oferece fechar em IN_PROGRESS', () => {
+    expect(allowedActions('IN_PROGRESS', 'ADMIN')).toEqual([
+      'close', 'cancel', 'export',
+    ]);
+    expect(allowedActions('IN_PROGRESS', 'CHEF')).toEqual([
+      'close', 'cancel', 'export',
+    ]);
+  });
+
+  it('oferece corrigir em CLOSED somente para ADMIN', () => {
+    expect(allowedActions('CLOSED', 'ADMIN')).toEqual(['export', 'correct']);
+    expect(allowedActions('CLOSED', 'CHEF')).toEqual(['export']);
+  });
+
+  it('mantém cancelado apenas com exportação', () => {
+    expect(allowedActions('CANCELLED', 'ADMIN')).toEqual(['export']);
+  });
+});
+
+describe('leftoverPolicyLabel', () => {
+  it('traduz a política de sobra', () => {
+    expect(leftoverPolicyLabel('ALL_TO_PORTIONS')).toBe('Tudo em porções');
+    expect(leftoverPolicyLabel('LEFTOVER_SEPARATE')).toBe('Sobra separada');
+    expect(leftoverPolicyLabel('DISCOUNT_FROM_COST')).toBe('Descontar do custo');
+  });
+});
+
+describe('isOutOfLimits', () => {
+  it('compara só o limite presente e aceita o valor no limite', () => {
+    expect(isOutOfLimits({ value: 9, limitMin: 2, limitMax: 8 })).toBe(true);
+    expect(isOutOfLimits({ value: 1, limitMin: 2, limitMax: 8 })).toBe(true);
+    expect(isOutOfLimits({ value: 2, limitMin: 2, limitMax: 8 })).toBe(false);
+    expect(isOutOfLimits({ value: 8, limitMin: 2, limitMax: 8 })).toBe(false);
+    expect(isOutOfLimits({ value: 5, limitMin: 2, limitMax: null })).toBe(false);
+    expect(isOutOfLimits({ value: -8, limitMin: null, limitMax: -10 })).toBe(true);
+    expect(isOutOfLimits({ value: -12, limitMin: -10, limitMax: null })).toBe(true);
+    expect(isOutOfLimits({ value: -12, limitMin: null, limitMax: -10 })).toBe(false);
+  });
+});
+
+describe('consumo', () => {
+  const values = {
+    ingredientId: 'ing-1', quantity: '1,5', unit: 'KG' as const,
+    sourceLot: '', notes: '',
+  };
+
+  it('exige insumo e quantidade positiva', () => {
+    expect(
+      validateConsumption({ ...values, ingredientId: '', quantity: '0' }),
+    ).toEqual({
+      ingredientId: 'Escolha o insumo',
+      quantity: 'Informe a quantidade (maior que zero)',
+    });
+  });
+
+  it('converte vírgula e omite opcionais vazios', () => {
+    expect(
+      buildConsumptionInput({ ...values, sourceLot: ' L1 ', notes: ' ' }),
+    ).toEqual({
+      ingredientId: 'ing-1', quantity: 1.5, unit: 'KG', sourceLot: 'L1',
+    });
+  });
+
+  it('envia os campos editáveis e limpa os apagados', () => {
+    expect(
+      buildConsumptionUpdateInput({
+        ...values, quantity: '2', sourceLot: '', notes: '',
+      }),
+    ).toEqual({ quantity: 2, unit: 'KG', sourceLot: '', notes: '' });
+  });
+});
+
+describe('controle', () => {
+  const values = {
+    type: 'TEMPERATURE' as const, measuredAt: '2026-12-14T10:30', value: '4',
+    unit: '°C', limitMin: '2', limitMax: '8', popRef: '', operator: '',
+    action: '', notes: '',
+  };
+
+  it('exige data, valor e unidade', () => {
+    expect(
+      validateControl({ ...values, measuredAt: '', value: '', unit: '' }),
+    ).toEqual({
+      measuredAt: 'Informe a data e hora',
+      value: 'Informe o valor',
+      unit: 'Informe a unidade',
+    });
+  });
+
+  it('bloqueia mínimo maior que o máximo', () => {
+    expect(validateControl({ ...values, limitMin: '9', limitMax: '8' })).toEqual({
+      limitMax: 'Limite mínimo não pode exceder o máximo',
+    });
+  });
+
+  it('converte data local em ISO e omite opcionais vazios', () => {
+    expect(buildControlInput(values)).toEqual({
+      type: 'TEMPERATURE',
+      measuredAt: new Date('2026-12-14T10:30').toISOString(),
+      value: 4, unit: '°C', limitMin: 2, limitMax: 8,
+    });
+  });
+
+  it('inclui referência, operador, ação e observação preenchidos', () => {
+    expect(
+      buildControlInput({
+        ...values, popRef: ' POP-1 ', operator: 'Ana',
+        action: 'Resfriar', notes: ' ok ',
+      }),
+    ).toMatchObject({
+      popRef: 'POP-1', operator: 'Ana', action: 'Resfriar', notes: 'ok',
+    });
+  });
+});
+
+describe('fechamento', () => {
+  const values = {
+    actualWeight: '3', actualPortions: '22', rejectedPortions: '1',
+    leftoverWeight: '0,2', leftoverDestination: 'Equipe',
+    packagingCost: '1,5', otherCosts: '', notes: '',
+  };
+
+  it('exige peso ou porções reais', () => {
+    expect(
+      validateClose({ ...values, actualWeight: '', actualPortions: '' }).general,
+    ).toBe('Informe o peso ou as porções reais');
+  });
+
+  it('bloqueia rejeitadas acima das reais', () => {
+    expect(
+      validateClose({ ...values, rejectedPortions: '23' }).rejectedPortions,
+    ).toBe('Porções rejeitadas não podem exceder as realizadas');
+  });
+
+  it('exige porções reais antes de registrar rejeitadas', () => {
+    expect(
+      validateClose({
+        ...values, actualPortions: '', rejectedPortions: '1',
+      }).rejectedPortions,
+    ).toBe('Informe as porções reais para registrar rejeitadas');
+  });
+
+  it('recusa quantidades e custos negativos', () => {
+    expect(
+      validateClose({
+        ...values, actualWeight: '-1', leftoverWeight: '-1',
+        packagingCost: '-1',
+      }),
+    ).toEqual({
+      actualWeight: 'Peso real deve ser maior que zero',
+      leftoverWeight: 'Sobra deve ser maior ou igual a zero',
+      packagingCost: 'Valor deve ser maior ou igual a zero',
+    });
+  });
+
+  it('converte números e envia só campos preenchidos', () => {
+    expect(buildCloseInput({ ...values, otherCosts: '', notes: ' ' })).toEqual({
+      actualWeight: 3, actualPortions: 22, rejectedPortions: 1,
+      leftoverWeight: 0.2, leftoverDestination: 'Equipe', packagingCost: 1.5,
+    });
+  });
+});
+
+describe('correção auditada', () => {
+  const values = {
+    actualWeight: '3', actualPortions: '22', rejectedPortions: '0',
+    leftoverWeight: '', leftoverDestination: '', packagingCost: '',
+    otherCosts: '', notes: '', equipment: '', program: '', gn: '',
+    batches: '', shift: '', team: '',
+  };
+
+  it('reaproveita as regras do fechamento e valida bateladas', () => {
+    expect(
+      validateCorrect({
+        ...values, actualWeight: '', actualPortions: '', batches: '0',
+      }),
+    ).toEqual({
+      general: 'Informe o peso ou as porções reais',
+      batches: 'Bateladas devem ser um inteiro maior que zero',
+    });
+  });
+
+  it('inclui a versão e os campos de produção preenchidos', () => {
+    expect(
+      buildCorrectInput({ version: 4 }, {
+        ...values, actualWeight: '3,2', equipment: 'Forno 1', program: 'P1',
+        gn: 'GN1', batches: '2', shift: 'Noite', team: 'Equipe A',
+      }),
+    ).toMatchObject({
+      version: 4, actualWeight: 3.2, equipment: 'Forno 1', program: 'P1',
+      gn: 'GN1', batches: 2, shift: 'Noite', team: 'Equipe A',
+    });
   });
 });

@@ -1,0 +1,105 @@
+import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
+import CorrectDialog from './correct-dialog';
+import { useCorrectProductionOrder } from '@/hooks/use-production';
+import type { ProductionOrderDetail } from '@/types/production';
+
+jest.mock('@/hooks/use-production', () => ({
+  useCorrectProductionOrder: jest.fn(),
+}));
+
+const mockCorrect = jest.fn();
+
+const order: ProductionOrderDetail = {
+  id: 'o1', restaurantId: 'r1', code: 'LOTE-1', status: 'CLOSED',
+  sheetRevisionId: 'rev-1', plannedWeight: 3.6, plannedPortions: 24,
+  actualWeight: 3, actualPortions: 22, rejectedPortions: 0,
+  leftoverWeight: null, leftoverDestination: null, packagingCost: null,
+  otherCosts: null, equipment: 'Forno 1', program: null, gn: null,
+  batches: null, shift: null, team: null, startAt: null, endAt: null,
+  notes: null, version: 4, createdBy: 'u1', closedBy: 'u1',
+  closedAt: '2026-12-14T12:00:00.000Z',
+  createdAt: '2026-12-09T08:00:00.000Z', updatedAt: '2026-12-14T12:00:00.000Z',
+  sheet: { id: 'sh1', code: 'PROT-001', name: 'Peito de frango desfiado' },
+  revision: {
+    id: 'rev-1', revisionNumber: 1, status: 'APPROVED', yieldWeight: 3.6,
+    yieldUnit: 'KG', standardPortion: 150, portionUnit: 'G',
+    plannedPortions: 24, leftoverPolicy: 'ALL_TO_PORTIONS',
+    approvedAt: '2026-12-01T00:00:00.000Z',
+  },
+  consumptions: [],
+  controls: [],
+  summary: {
+    plannedWeight: 3.6, plannedPortions: 24, actualWeight: 3,
+    actualPortions: 22, rejectedPortions: 0, conformingPortions: 22,
+    adherence: 0.9, deviationPortions: -2, leftoverWeight: null,
+    leftoverValue: 0, costTotal: 30, costComplete: true, missingPrices: [],
+    costPerPortion: 1.36,
+  },
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  (useCorrectProductionOrder as jest.Mock).mockReturnValue({
+    mutateAsync: mockCorrect, isPending: false,
+  });
+});
+
+describe('CorrectDialog', () => {
+  it('pré-preenche os valores do lote fechado', () => {
+    render(<CorrectDialog order={order} open onOpenChange={jest.fn()} />);
+    expect(screen.getByLabelText('Peso real')).toHaveValue('3');
+    expect(screen.getByLabelText('Equipamento')).toHaveValue('Forno 1');
+    expect(
+      screen.getByText(/mantém o lote fechado e grava a auditoria/i),
+    ).toBeInTheDocument();
+  });
+
+  it('envia a versão corrente e os campos alterados', async () => {
+    const user = userEvent.setup();
+    render(<CorrectDialog order={order} open onOpenChange={jest.fn()} />);
+    await user.clear(screen.getByLabelText('Peso real'));
+    await user.type(screen.getByLabelText('Peso real'), '3,2');
+    await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(mockCorrect).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'o1', version: 4, actualWeight: 3.2 }),
+    );
+  });
+
+  it('anuncia o erro geral de validação', async () => {
+    const user = userEvent.setup();
+    render(<CorrectDialog order={order} open onOpenChange={jest.fn()} />);
+    await user.clear(screen.getByLabelText('Peso real'));
+    await user.clear(screen.getByLabelText('Porções reais'));
+    await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Informe o peso ou as porções reais',
+    );
+    expect(mockCorrect).not.toHaveBeenCalled();
+  });
+
+  it('em 409 recarrega e mantém o diálogo', async () => {
+    mockCorrect.mockRejectedValue({
+      response: {
+        data: { message: 'Lote alterado por outro usuário' }, status: 409,
+      },
+    });
+    const onConflict = jest.fn();
+    const onOpenChange = jest.fn();
+    const user = userEvent.setup();
+    render(
+      <CorrectDialog
+        order={order}
+        open
+        onOpenChange={onOpenChange}
+        onConflict={onConflict}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Lote alterado por outro usuário',
+    );
+    expect(onConflict).toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});

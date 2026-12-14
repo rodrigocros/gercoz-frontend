@@ -2,21 +2,32 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactNode } from 'react';
 import {
+  useAddConsumption,
+  useAddControl,
   useApprovedRevisions,
   useCalculateProductionPreview,
   useCancelProductionOrder,
+  useCloseProductionOrder,
+  useCorrectProductionOrder,
   useCreateProductionOrder,
   useExportProductionOrderCsv,
   useProductionOrder,
   useProductionOrders,
+  useRemoveConsumption,
   useStartProductionOrder,
+  useUpdateConsumption,
   useUpdateProductionOrder,
 } from './use-production';
 import { api } from '@/lib/api';
 import { downloadBlob } from '@/lib/download';
 
 jest.mock('@/lib/api', () => ({
-  api: { get: jest.fn(), post: jest.fn(), patch: jest.fn() },
+  api: {
+    get: jest.fn(),
+    post: jest.fn(),
+    patch: jest.fn(),
+    delete: jest.fn(),
+  },
 }));
 
 jest.mock('@/lib/download', () => ({
@@ -115,5 +126,72 @@ describe('use-production (escrita)', () => {
       responseType: 'blob',
     });
     expect(downloadBlob).toHaveBeenCalledWith(blob, 'lote-LOTE-1.csv');
+  });
+
+  it('registra, edita e remove consumo', async () => {
+    (api.post as jest.Mock).mockResolvedValue({ data: {} });
+    (api.patch as jest.Mock).mockResolvedValue({ data: {} });
+    (api.delete as jest.Mock).mockResolvedValue({ data: {} });
+
+    const add = renderHook(() => useAddConsumption(), { wrapper });
+    await act(() =>
+      add.result.current.mutateAsync({
+        id: 'o1', ingredientId: 'ing-1', quantity: 1.5, unit: 'KG',
+      }),
+    );
+    expect(api.post).toHaveBeenCalledWith('/production/orders/o1/consumptions', {
+      ingredientId: 'ing-1', quantity: 1.5, unit: 'KG',
+    });
+
+    const update = renderHook(() => useUpdateConsumption(), { wrapper });
+    await act(() =>
+      update.result.current.mutateAsync({
+        id: 'o1', consumptionId: 'c1', quantity: 2, unit: 'KG',
+      }),
+    );
+    expect(api.patch).toHaveBeenCalledWith(
+      '/production/orders/o1/consumptions/c1',
+      { quantity: 2, unit: 'KG' },
+    );
+
+    const remove = renderHook(() => useRemoveConsumption(), { wrapper });
+    await act(() =>
+      remove.result.current.mutateAsync({ id: 'o1', consumptionId: 'c1' }),
+    );
+    expect(api.delete).toHaveBeenCalledWith(
+      '/production/orders/o1/consumptions/c1',
+    );
+  });
+
+  it('registra controle, fecha e corrige', async () => {
+    (api.post as jest.Mock).mockResolvedValue({ data: {} });
+
+    const addControl = renderHook(() => useAddControl(), { wrapper });
+    await act(() =>
+      addControl.result.current.mutateAsync({
+        id: 'o1', type: 'TEMPERATURE',
+        measuredAt: '2026-12-14T10:30:00.000Z', value: 4, unit: '°C',
+      }),
+    );
+    expect(api.post).toHaveBeenCalledWith('/production/orders/o1/controls', {
+      type: 'TEMPERATURE', measuredAt: '2026-12-14T10:30:00.000Z',
+      value: 4, unit: '°C',
+    });
+
+    const close = renderHook(() => useCloseProductionOrder(), { wrapper });
+    await act(() => close.result.current.mutateAsync({ id: 'o1', actualWeight: 3 }));
+    expect(api.post).toHaveBeenCalledWith('/production/orders/o1/close', {
+      actualWeight: 3,
+    });
+
+    const correct = renderHook(() => useCorrectProductionOrder(), { wrapper });
+    await act(() =>
+      correct.result.current.mutateAsync({
+        id: 'o1', version: 4, actualWeight: 3.2,
+      }),
+    );
+    expect(api.post).toHaveBeenCalledWith('/production/orders/o1/correct', {
+      version: 4, actualWeight: 3.2,
+    });
   });
 });

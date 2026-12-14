@@ -3,6 +3,11 @@ import { api } from '@/lib/api';
 import { downloadBlob } from '@/lib/download';
 import type {
   ApprovedRevisionOption,
+  CloseProductionOrderInput,
+  ConsumptionInput,
+  ConsumptionUpdateInput,
+  ControlInput,
+  CorrectProductionOrderInput,
   CreateProductionOrderInput,
   ProductionOrderDetail,
   ProductionPreviewInput,
@@ -101,3 +106,79 @@ export const useExportProductionOrderCsv = () =>
           return r.data;
         }),
   });
+
+export const useAddConsumption = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: ConsumptionInput & { id: string }) =>
+      api
+        .post(`/production/orders/${id}/consumptions`, input)
+        .then((r) => r.data),
+    onSuccess: () => invalidateProduction(qc),
+  });
+};
+
+export const useUpdateConsumption = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      consumptionId,
+      ...input
+    }: ConsumptionUpdateInput & { id: string; consumptionId: string }) =>
+      api
+        .patch(`/production/orders/${id}/consumptions/${consumptionId}`, input)
+        .then((r) => r.data),
+    onSuccess: () => invalidateProduction(qc),
+  });
+};
+
+export const useRemoveConsumption = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      consumptionId,
+    }: {
+      id: string;
+      consumptionId: string;
+    }) =>
+      api
+        .delete(`/production/orders/${id}/consumptions/${consumptionId}`)
+        .then((r) => r.data),
+    onSuccess: () => invalidateProduction(qc),
+  });
+};
+
+export const useAddControl = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: ControlInput & { id: string }) =>
+      api.post(`/production/orders/${id}/controls`, input).then((r) => r.data),
+    onSuccess: () => invalidateProduction(qc),
+  });
+};
+
+export const useCloseProductionOrder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...input
+    }: CloseProductionOrderInput & { id: string }) =>
+      api.post(`/production/orders/${id}/close`, input).then((r) => r.data),
+    onSuccess: () => invalidateProduction(qc),
+  });
+};
+
+export const useCorrectProductionOrder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...input
+    }: CorrectProductionOrderInput & { id: string }) =>
+      api.post(`/production/orders/${id}/correct`, input).then((r) => r.data),
+    onSuccess: () => invalidateProduction(qc),
+  });
+};
