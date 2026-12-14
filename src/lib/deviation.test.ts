@@ -1,7 +1,7 @@
 import {
   buildCloseInput, buildCreateDeviationInput, buildTransitionInput, buildVerifyInput,
   deviationPageActions, deviationStatusLabel, deviationStatusVariant, effectiveDueAt,
-  isDeviationOverdue, severityLabel, severityVariant, validateClose,
+  isDeviationOverdue, severityLabel, validateClose,
   validateCreateDeviation, validateTransition, validateVerify,
 } from './deviation';
 

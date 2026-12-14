@@ -451,13 +451,11 @@ export function CloseDeviationDialog({
 }: DeviationDialogProps) {
   const close = useCloseDeviation();
   const [values, setValues] = useState<CloseDeviationValues>(emptyCloseValues);
-  const [errors, setErrors] = useState<ReturnType<typeof validateClose>>({});
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setValues(emptyCloseValues());
-      setErrors({});
       setError(null);
     }
   }, [open]);
@@ -470,7 +468,6 @@ export function CloseDeviationDialog({
   const handleSubmit = async () => {
     setError(null);
     const nextErrors = validateClose(values);
-    setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
     try {
       await close.mutateAsync({

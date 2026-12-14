@@ -248,8 +248,11 @@ export const buildVerifyInput = (
 };
 
 export const validateClose = (
-  _values: CloseDeviationValues,
-): Partial<Record<'disposition' | 'notes', string>> => ({});
+  values: CloseDeviationValues,
+): Partial<Record<'disposition' | 'notes', string>> => {
+  void values;
+  return {};
+};
 
 export const buildCloseInput = (
   version: number,

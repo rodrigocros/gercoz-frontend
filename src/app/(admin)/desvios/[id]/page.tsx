@@ -25,8 +25,6 @@ import {
   TreatmentDialog,
   VerificationDialog,
 } from './components/deviation-dialogs';
-import type { DeviationDetail } from '@/types/deviation';
-
 function SummaryItem({
   label,
   value,

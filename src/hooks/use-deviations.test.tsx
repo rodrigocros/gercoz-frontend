@@ -29,7 +29,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 const wrapperWith =
   (invalidate: jest.Mock) =>
-  ({ children }: { children: ReactNode }) => {
+  function Wrapper({ children }: { children: ReactNode }) {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
