@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import DeviationsSection from './deviations-section';
+import { formatDateTime } from '@/lib/datetime';
 import type {
   ProductionOrderDetail,
   ProductionOrderDeviation,
@@ -87,6 +88,10 @@ describe('DeviationsSection', () => {
     );
     expect(screen.getByText('Aberto')).toBeInTheDocument();
     expect(screen.getByText('Alta')).toBeInTheDocument();
+    expect(screen.getByText('Temperatura acima do limite')).toBeInTheDocument();
+    expect(
+      screen.getByText(`Aberto em ${formatDateTime(DEV.openedAt)}`),
+    ).toBeInTheDocument();
   });
 
   it('oferece abrir desvio já vinculado ao lote', () => {
