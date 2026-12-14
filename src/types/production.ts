@@ -21,7 +21,13 @@ export type ControlType =
 export type ProductionRole = 'ADMIN' | 'CHEF' | 'COOK' | 'CASHIER';
 
 /** Ações oferecidas na bancada nesta fase. */
-export type ProductionAction = 'edit-plan' | 'start' | 'cancel' | 'export';
+export type ProductionAction =
+  | 'edit-plan'
+  | 'start'
+  | 'cancel'
+  | 'export'
+  | 'close'
+  | 'correct';
 
 /** Resumo calculado pelo servidor; o frontend apenas formata, nunca recalcula. */
 export interface LotSummary {
@@ -209,4 +215,103 @@ export interface PlanningValues {
   team: string;
   startAt: string;
   notes: string;
+}
+
+/** Payload de consumo (`POST /production/orders/:id/consumptions`). */
+export interface ConsumptionInput {
+  ingredientId: string;
+  quantity: number;
+  unit: Unit;
+  sourceLot?: string;
+  notes?: string;
+}
+
+/** Payload de edição de consumo (`PATCH .../consumptions/:consumptionId`). */
+export interface ConsumptionUpdateInput {
+  quantity?: number;
+  unit?: Unit;
+  sourceLot?: string;
+  notes?: string;
+}
+
+/** Payload de controle do diário (`POST /production/orders/:id/controls`). */
+export interface ControlInput {
+  type: ControlType;
+  measuredAt: string; // ISO
+  value: number;
+  unit: string;
+  limitMin?: number;
+  limitMax?: number;
+  popRef?: string;
+  operator?: string;
+  action?: string;
+  notes?: string;
+}
+
+/** Payload de fechamento (`POST /production/orders/:id/close`). */
+export interface CloseProductionOrderInput {
+  actualWeight?: number;
+  actualPortions?: number;
+  rejectedPortions?: number;
+  leftoverWeight?: number;
+  leftoverDestination?: string;
+  packagingCost?: number;
+  otherCosts?: number;
+  notes?: string;
+}
+
+/** Payload de correção auditada (`POST /production/orders/:id/correct`). */
+export interface CorrectProductionOrderInput extends CloseProductionOrderInput {
+  version: number;
+  equipment?: string;
+  program?: string;
+  gn?: string;
+  batches?: number;
+  shift?: string;
+  team?: string;
+}
+
+/** Estado do formulário de consumo (valores ainda como strings). */
+export interface ConsumptionValues {
+  ingredientId: string;
+  quantity: string;
+  unit: Unit;
+  sourceLot: string;
+  notes: string;
+}
+
+/** Estado do formulário de controle (valores ainda como strings). */
+export interface ControlValues {
+  type: ControlType;
+  measuredAt: string; // datetime-local
+  value: string;
+  unit: string;
+  limitMin: string;
+  limitMax: string;
+  popRef: string;
+  operator: string;
+  action: string;
+  notes: string;
+}
+
+/** Estado do formulário de fechamento (valores ainda como strings). */
+export interface CloseValues {
+  actualWeight: string;
+  actualPortions: string;
+  rejectedPortions: string;
+  leftoverWeight: string;
+  leftoverDestination: string;
+  packagingCost: string;
+  otherCosts: string;
+  notes: string;
+}
+
+/** Estado do formulário de correção (fechamento + produção). */
+export interface CorrectValues extends CloseValues {
+  equipment: string;
+  program: string;
+  gn: string;
+  batches: string;
+  shift: string;
+  team: string;
 }
