@@ -99,6 +99,10 @@ export default function OpenDeviationDialog({
   const [errors, setErrors] = useState<CreateErrors>({});
   const [error, setError] = useState<string | null>(null);
 
+  // Reset when the dialog opens. `defaultOrderId` is intentionally read only at
+  // open time: it seeds the batch from the query param / Lote filter, and must
+  // not re-run (and wipe in-progress input) if that filter changes while the
+  // dialog is still open.
   useEffect(() => {
     if (open) {
       setValues(initialValues(defaultOrderId));

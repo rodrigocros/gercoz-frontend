@@ -75,7 +75,7 @@ describe('DesviosPage', () => {
     );
   });
 
-  it('marca Atrasado só quando o prazo efetivo venceu', () => {
+  it('marca Atrasado só quando o prazo efetivo venceu e o desvio não está encerrado', () => {
     (useDeviations as jest.Mock).mockReturnValue({
       data: [
         devOpen,
@@ -89,6 +89,14 @@ describe('DesviosPage', () => {
           ...devOpen,
           id: 'dev-3',
           code: 'DV-2026-0003',
+          dueAt: '2020-01-01T00:00:00.000Z',
+          newDueAt: null,
+        },
+        {
+          ...devOpen,
+          id: 'dev-4',
+          code: 'DV-2026-0004',
+          status: 'CLOSED',
           dueAt: '2020-01-01T00:00:00.000Z',
           newDueAt: null,
         },
