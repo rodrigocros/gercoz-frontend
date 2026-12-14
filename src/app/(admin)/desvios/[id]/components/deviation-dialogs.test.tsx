@@ -12,6 +12,7 @@ import {
   useVerifyDeviation,
   useCloseDeviation,
 } from '@/hooks/use-deviations';
+import { dateTimeLocalToIso } from '@/lib/datetime';
 import type { DeviationDetail } from '@/types/deviation';
 
 jest.mock('@/hooks/use-deviations', () => ({
@@ -119,6 +120,35 @@ describe('TreatmentDialog', () => {
       }),
     );
   });
+
+  it('de primeira tratativa envia treat em CONTAINED', async () => {
+    mockTransition.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(
+      <TreatmentDialog
+        deviation={{ ...detail, status: 'CONTAINED' }}
+        open
+        onOpenChange={jest.fn()}
+        mode="first"
+      />,
+    );
+    await user.type(screen.getByLabelText('Causa'), 'Termostato defeituoso');
+    await user.type(
+      screen.getByLabelText('Ação corretiva'),
+      'Trocar o termostato',
+    );
+    await user.click(screen.getByRole('button', { name: 'Tratar' }));
+
+    await waitFor(() =>
+      expect(mockTransition).toHaveBeenCalledWith({
+        id: 'dev-1',
+        action: 'treat',
+        version: 7,
+        cause: 'Termostato defeituoso',
+        correctiveAction: 'Trocar o termostato',
+      }),
+    );
+  });
 });
 
 describe('VerificationDialog', () => {
@@ -140,6 +170,7 @@ describe('VerificationDialog', () => {
     await user.type(screen.getByLabelText('Método'), 'Análise');
     await user.type(screen.getByLabelText('Resultado'), 'Reprovado');
     await user.type(screen.getByLabelText('Evidência'), 'Foto');
+    await user.type(screen.getByLabelText('Observações'), 'Nota');
     await user.click(
       screen.getByRole('combobox', { name: 'Eficácia comprovada' }),
     );
@@ -149,9 +180,15 @@ describe('VerificationDialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Desvio alterado por outro usuário',
     );
-    expect(mockVerify).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'dev-1', verificationPassed: false }),
-    );
+    expect(mockVerify).toHaveBeenCalledWith({
+      id: 'dev-1',
+      version: 7,
+      verificationMethod: 'Análise',
+      verificationResult: 'Reprovado',
+      evidence: 'Foto',
+      verificationPassed: false,
+      notes: 'Nota',
+    });
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
     expect(onConflict).toHaveBeenCalled();
   });
@@ -208,5 +245,31 @@ describe('ReopenDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Reabrir' }));
     expect(screen.getByText('Informe um novo prazo futuro')).toBeInTheDocument();
     expect(mockTransition).not.toHaveBeenCalled();
+  });
+
+  it('envia newDueAt ISO e notes', async () => {
+    mockTransition.mockResolvedValue({});
+    const onOpenChange = jest.fn();
+    const user = userEvent.setup();
+    render(
+      <ReopenDialog deviation={detail} open onOpenChange={onOpenChange} />,
+    );
+    await user.type(screen.getByLabelText('Novo prazo'), '2027-01-01T10:00');
+    await user.type(
+      screen.getByLabelText('Justificativa'),
+      'Reprovado na verificação',
+    );
+    await user.click(screen.getByRole('button', { name: 'Reabrir' }));
+
+    await waitFor(() =>
+      expect(mockTransition).toHaveBeenCalledWith({
+        id: 'dev-1',
+        action: 'reopen',
+        version: 7,
+        newDueAt: dateTimeLocalToIso('2027-01-01T10:00'),
+        notes: 'Reprovado na verificação',
+      }),
+    );
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });
