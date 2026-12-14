@@ -12,6 +12,7 @@ import {
 import { useAuth } from '@/contexts/auth-context';
 import {
   allowedActions,
+  leftoverPolicyLabel,
   productionStatusLabel,
   productionStatusVariant,
   formatAttainment,
@@ -25,6 +26,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import PlanningDialog from './components/planning-dialog';
+import ConsumptionSection from './components/consumption-section';
+import ControlsSection from './components/controls-section';
+import CloseDialog from './components/close-dialog';
+import CorrectDialog from './components/correct-dialog';
 
 function SummaryItem({
   label,
@@ -61,6 +66,8 @@ export default function ProducaoDetalhePage() {
   const [startError, setStartError] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [correctOpen, setCorrectOpen] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
   if (isLoading) {
@@ -186,6 +193,20 @@ export default function ProducaoDetalhePage() {
             Cancelar lote
           </Button>
         ) : null}
+        {actions.includes('close') ? (
+          <Button className="h-11" onClick={() => setCloseOpen(true)}>
+            Fechar lote
+          </Button>
+        ) : null}
+        {actions.includes('correct') ? (
+          <Button
+            variant="outline"
+            className="h-11"
+            onClick={() => setCorrectOpen(true)}
+          >
+            Corrigir lote
+          </Button>
+        ) : null}
         {actions.includes('export') ? (
           <Button
             variant="outline"
@@ -261,6 +282,14 @@ export default function ProducaoDetalhePage() {
             value={formatBRL(order.summary.leftoverValue)}
           />
           <SummaryItem
+            label="Destino da sobra"
+            value={order.leftoverDestination ?? '—'}
+          />
+          <SummaryItem
+            label="Política de sobra"
+            value={leftoverPolicyLabel(order.revision.leftoverPolicy)}
+          />
+          <SummaryItem
             label="Custo total"
             value={formatBRL(order.summary.costTotal)}
           />
@@ -272,6 +301,11 @@ export default function ProducaoDetalhePage() {
           ) : null}
         </div>
       </section>
+
+      <div className="mt-8 space-y-8">
+        <ConsumptionSection order={order} onConflict={() => refetch()} />
+        <ControlsSection order={order} onConflict={() => refetch()} />
+      </div>
 
       <ConfirmDialog
         open={startOpen}
@@ -307,6 +341,20 @@ export default function ProducaoDetalhePage() {
         order={order}
         open={planningOpen}
         onOpenChange={setPlanningOpen}
+        onConflict={() => refetch()}
+      />
+
+      <CloseDialog
+        order={order}
+        open={closeOpen}
+        onOpenChange={setCloseOpen}
+        onConflict={() => refetch()}
+      />
+
+      <CorrectDialog
+        order={order}
+        open={correctOpen}
+        onOpenChange={setCorrectOpen}
         onConflict={() => refetch()}
       />
     </div>

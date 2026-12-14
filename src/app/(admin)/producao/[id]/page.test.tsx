@@ -26,6 +26,25 @@ jest.mock('./components/planning-dialog', () => ({
   default: ({ open }: { open: boolean }) => (open ? <div role="dialog" /> : null),
 }));
 
+jest.mock('./components/consumption-section', () => ({
+  __esModule: true,
+  default: () => <div data-testid="consumption" />,
+}));
+jest.mock('./components/controls-section', () => ({
+  __esModule: true,
+  default: () => <div data-testid="controls" />,
+}));
+jest.mock('./components/close-dialog', () => ({
+  __esModule: true,
+  default: ({ open }: { open: boolean }) =>
+    open ? <div role="dialog" aria-label="fechar" /> : null,
+}));
+jest.mock('./components/correct-dialog', () => ({
+  __esModule: true,
+  default: ({ open }: { open: boolean }) =>
+    open ? <div role="dialog" aria-label="corrigir" /> : null,
+}));
+
 const mockRefetch = jest.fn();
 const mockStart = jest.fn();
 const mockCancel = jest.fn();
@@ -127,6 +146,8 @@ describe('ProducaoDetalhePage', () => {
     expect(screen.getByText('LOTE-1')).toBeInTheDocument();
     expect(screen.getByText('91,7%')).toBeInTheDocument();
     expect(screen.getByText('-2')).toBeInTheDocument();
+    expect(screen.getByText('Descartado')).toBeInTheDocument();
+    expect(screen.getByText('Tudo em porções')).toBeInTheDocument();
     expect(screen.getByText(/Custo incompleto/)).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Editar planejamento' }),
@@ -142,21 +163,74 @@ describe('ProducaoDetalhePage', () => {
     ).toBeInTheDocument();
   });
 
-  it('em CLOSED só oferece exportar', () => {
+  it('em CLOSED ADMIN oferece exportar e corrigir', () => {
     (useProductionOrder as jest.Mock).mockReturnValue({
-      data: { ...detail, status: 'CLOSED' },
-      isLoading: false,
+      data: { ...detail, status: 'CLOSED' }, isLoading: false,
     });
     render(<ProducaoDetalhePage />);
     expect(
       screen.getByRole('button', { name: 'Exportar CSV' }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Iniciar' }),
-    ).not.toBeInTheDocument();
+      screen.getByRole('button', { name: 'Corrigir lote' }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Editar planejamento' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('em CLOSED CHEF não vê corrigir', () => {
+    (useAuth as jest.Mock).mockReturnValue({ user: { role: 'CHEF' } });
+    (useProductionOrder as jest.Mock).mockReturnValue({
+      data: { ...detail, status: 'CLOSED' }, isLoading: false,
+    });
+    render(<ProducaoDetalhePage />);
+    expect(
+      screen.queryByRole('button', { name: 'Corrigir lote' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('em IN_PROGRESS oferece fechar e cancelar', () => {
+    (useProductionOrder as jest.Mock).mockReturnValue({
+      data: { ...detail, status: 'IN_PROGRESS' }, isLoading: false,
+    });
+    render(<ProducaoDetalhePage />);
+    expect(
+      screen.getByRole('button', { name: 'Fechar lote' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Cancelar lote' }),
+    ).toBeInTheDocument();
+  });
+
+  it('abre o diálogo de fechamento', async () => {
+    (useProductionOrder as jest.Mock).mockReturnValue({
+      data: { ...detail, status: 'IN_PROGRESS' }, isLoading: false,
+    });
+    const user = userEvent.setup();
+    render(<ProducaoDetalhePage />);
+    await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'fechar' }),
+    ).toBeInTheDocument();
+  });
+
+  it('abre o diálogo de correção', async () => {
+    (useProductionOrder as jest.Mock).mockReturnValue({
+      data: { ...detail, status: 'CLOSED' }, isLoading: false,
+    });
+    const user = userEvent.setup();
+    render(<ProducaoDetalhePage />);
+    await user.click(screen.getByRole('button', { name: 'Corrigir lote' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'corrigir' }),
+    ).toBeInTheDocument();
+  });
+
+  it('monta as seções de consumo e controles', () => {
+    render(<ProducaoDetalhePage />);
+    expect(screen.getByTestId('consumption')).toBeInTheDocument();
+    expect(screen.getByTestId('controls')).toBeInTheDocument();
   });
 
   it('COOK não vê ações de escrita', () => {
