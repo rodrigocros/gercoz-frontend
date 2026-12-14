@@ -21,8 +21,8 @@ export interface DeviationSummary {
   status: DeviationStatus;
   severity: Severity;
   requirement: string;
-  responsible: string | null;
-  dueAt: string | null;
+  responsible: string;
+  dueAt: string;
   newDueAt: string | null;
   openedAt: string;
   order: DeviationOrderRef | null;

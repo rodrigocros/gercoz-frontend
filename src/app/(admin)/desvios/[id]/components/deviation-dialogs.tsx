@@ -335,12 +335,14 @@ export function TreatmentDialog({
         label="Disposição"
         value={form.values.disposition}
         onChange={(v) => form.updateField('disposition', v)}
+        error={form.errors.disposition}
       />
       <Field
         id="treat-notes"
         label="Observações"
         value={form.values.notes}
         onChange={(v) => form.updateField('notes', v)}
+        error={form.errors.notes}
       />
     </DialogShell>
   );
