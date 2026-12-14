@@ -49,13 +49,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem('empresas');
       }
     };
+    restoreEmpresas();
     const access = localStorage.getItem('accessToken');
     if (access) {
       try {
         setUser(decodeToken(access));
         document.cookie = `accessToken=${access}; path=/; max-age=900; SameSite=Strict`;
-        restoreEmpresas();
-        return;
       } catch {
         localStorage.removeItem('accessToken');
       }
@@ -66,7 +65,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         JSON.parse(atob(partial.split('.')[1]));
         setPartialToken(partial);
         document.cookie = `partialToken=${partial}; path=/; max-age=604800; SameSite=Strict`;
-        restoreEmpresas();
       } catch {
         localStorage.removeItem('partialToken');
       }

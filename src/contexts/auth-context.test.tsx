@@ -20,6 +20,11 @@ function SwitchProbe() {
   return <button onClick={switchEmpresa}>trocar</button>;
 }
 
+function PartialProbe() {
+  const { partialToken } = useAuth();
+  return <div>{partialToken ?? 'sem-partial'}</div>;
+}
+
 function fakeToken(payload: Record<string, unknown>) {
   return `x.${btoa(JSON.stringify(payload))}.y`;
 }
@@ -65,6 +70,23 @@ it('reidrata as empresas do localStorage quando só há partialToken', async () 
   );
 
   await waitFor(() => expect(screen.getByText('Portela')).toBeInTheDocument());
+});
+
+it('reidrata o partialToken mesmo quando há accessToken', async () => {
+  const partial = fakeToken({ sub: 'u1', name: 'Chef', type: 'partial' });
+  localStorage.setItem(
+    'accessToken',
+    fakeToken({ sub: 'u1', restaurantId: 'r1', role: 'CHEF', name: 'Chef' }),
+  );
+  localStorage.setItem('partialToken', partial);
+
+  render(
+    <AuthProvider>
+      <PartialProbe />
+    </AuthProvider>,
+  );
+
+  await waitFor(() => expect(screen.getByText(partial)).toBeInTheDocument());
 });
 
 it('manda o accessToken capturado no logout do trocar empresa', async () => {
