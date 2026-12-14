@@ -104,6 +104,18 @@ it('valida e monta cada transição', () => {
   })).toEqual({ action: 'contain', version: 3, containment: 'Produto isolado' });
 });
 
+it('reopen com prazo futuro e justificativa não gera erro', () => {
+  expect(validateTransition('reopen', {
+    ...empty, newDueAt: '2099-01-01T10:00', notes: 'Reincidiu',
+  })).toEqual({});
+});
+
+it('reopen com prazo no passado exige prazo futuro', () => {
+  expect(validateTransition('reopen', {
+    ...empty, newDueAt: '2020-01-01T10:00', notes: 'Reincidiu',
+  })).toEqual({ newDueAt: 'Informe um novo prazo futuro' });
+});
+
 it('valida verificação e encerramento', () => {
   expect(validateVerify({
     verificationMethod: '', verificationResult: '', evidence: '',

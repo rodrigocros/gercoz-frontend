@@ -33,7 +33,7 @@ export const deviationStatusLabel = (status: DeviationStatus): string => {
 
 export const deviationStatusVariant = (
   status: DeviationStatus,
-): 'default' | 'secondary' | 'destructive' | 'outline' => {
+): 'default' | 'secondary' | 'outline' => {
   switch (status) {
     case 'OPEN':
       return 'default';
