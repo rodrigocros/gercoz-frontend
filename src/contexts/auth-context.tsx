@@ -45,6 +45,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         setUser(decodeToken(access));
         document.cookie = `accessToken=${access}; path=/; max-age=900; SameSite=Strict`;
+        const savedEmpresas = localStorage.getItem('empresas');
+        if (savedEmpresas) {
+          try {
+            setEmpresas(JSON.parse(savedEmpresas));
+          } catch {
+            localStorage.removeItem('empresas');
+          }
+        }
         return;
       } catch {
         localStorage.removeItem('accessToken');
@@ -69,6 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     document.cookie = `partialToken=${data.partialToken}; path=/; max-age=604800; SameSite=Strict`;
     setPartialToken(data.partialToken);
     setEmpresas(data.empresas);
+    localStorage.setItem('empresas', JSON.stringify(data.empresas));
     // Do NOT navigate — caller handles navigation
   };
 
@@ -108,6 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     localStorage.removeItem('partialToken');
+    localStorage.removeItem('empresas');
     document.cookie = 'accessToken=; path=/; max-age=0';
     document.cookie = 'partialToken=; path=/; max-age=0';
     setUser(null);
