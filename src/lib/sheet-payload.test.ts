@@ -205,7 +205,7 @@ describe('sheetFactorConflicts', () => {
       {
         row: 1,
         field: 'FC',
-        message: 'Há fator de FC homologado para o item 1. Use o fator herdado ou limpe o valor manual.',
+        message: 'Há fator de FC homologado para o item 1. Vá em "Formulação" e clique em "Usar fator herdado".',
       },
     ]);
   });

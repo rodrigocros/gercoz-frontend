@@ -322,7 +322,7 @@ export const sheetFactorConflicts = (
         conflicts.push({
           row,
           field,
-          message: `Há fator de ${field} homologado para o item ${row}. Use o fator herdado ou limpe o valor manual.`,
+          message: `Há fator de ${field} homologado para o item ${row}. Vá em "Formulação" e clique em "Usar fator herdado".`,
         });
       }
     }
