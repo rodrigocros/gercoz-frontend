@@ -7,6 +7,7 @@ const ROLE_LABELS: Record<string, string> = {
   ADMIN: 'Admin',
   CASHIER: 'Caixa',
   COOK: 'Cozinheiro',
+  CHEF: 'Chef',
 };
 
 export default function EmpresasPage() {
