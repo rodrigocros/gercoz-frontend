@@ -40,19 +40,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
+    const restoreEmpresas = () => {
+      const savedEmpresas = localStorage.getItem('empresas');
+      if (!savedEmpresas) return;
+      try {
+        setEmpresas(JSON.parse(savedEmpresas));
+      } catch {
+        localStorage.removeItem('empresas');
+      }
+    };
     const access = localStorage.getItem('accessToken');
     if (access) {
       try {
         setUser(decodeToken(access));
         document.cookie = `accessToken=${access}; path=/; max-age=900; SameSite=Strict`;
-        const savedEmpresas = localStorage.getItem('empresas');
-        if (savedEmpresas) {
-          try {
-            setEmpresas(JSON.parse(savedEmpresas));
-          } catch {
-            localStorage.removeItem('empresas');
-          }
-        }
+        restoreEmpresas();
         return;
       } catch {
         localStorage.removeItem('accessToken');
@@ -64,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         JSON.parse(atob(partial.split('.')[1]));
         setPartialToken(partial);
         document.cookie = `partialToken=${partial}; path=/; max-age=604800; SameSite=Strict`;
-        // Can't restore empresas list without an API call — leave as empty (middleware will redirect to /empresas)
+        restoreEmpresas();
       } catch {
         localStorage.removeItem('partialToken');
       }
@@ -103,7 +105,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const switchEmpresa = () => {
     const oldRefreshToken = localStorage.getItem('refreshToken');
-    if (oldRefreshToken) api.post('/auth/logout', { token: oldRefreshToken }).catch(() => {});
+    const accessToken = localStorage.getItem('accessToken');
+    if (oldRefreshToken)
+      api
+        .post(
+          '/auth/logout',
+          { token: oldRefreshToken },
+          { headers: { Authorization: `Bearer ${accessToken}` } },
+        )
+        .catch(() => {});
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     document.cookie = 'accessToken=; path=/; max-age=0';

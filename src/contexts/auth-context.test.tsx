@@ -15,6 +15,11 @@ function LoginProbe() {
   return <button onClick={() => login('chef@demo.com', 'chef123')}>entrar</button>;
 }
 
+function SwitchProbe() {
+  const { switchEmpresa } = useAuth();
+  return <button onClick={switchEmpresa}>trocar</button>;
+}
+
 function fakeToken(payload: Record<string, unknown>) {
   return `x.${btoa(JSON.stringify(payload))}.y`;
 }
@@ -41,6 +46,53 @@ it('reidrata as empresas do localStorage quando há accessToken', async () => {
   );
 
   await waitFor(() => expect(screen.getByText('Portela')).toBeInTheDocument());
+});
+
+it('reidrata as empresas do localStorage quando só há partialToken', async () => {
+  localStorage.setItem(
+    'partialToken',
+    fakeToken({ sub: 'u1', name: 'Chef', type: 'partial' }),
+  );
+  localStorage.setItem(
+    'empresas',
+    JSON.stringify([{ id: 'r1', nome: 'Portela', role: 'CHEF' }]),
+  );
+
+  render(
+    <AuthProvider>
+      <EmpresasProbe />
+    </AuthProvider>,
+  );
+
+  await waitFor(() => expect(screen.getByText('Portela')).toBeInTheDocument());
+});
+
+it('manda o accessToken capturado no logout do trocar empresa', async () => {
+  const access = fakeToken({
+    sub: 'u1',
+    restaurantId: 'r1',
+    role: 'CHEF',
+    name: 'Chef',
+  });
+  localStorage.setItem('accessToken', access);
+  localStorage.setItem('refreshToken', 'rt-1');
+  (api.post as jest.Mock).mockResolvedValue({ data: {} });
+
+  render(
+    <AuthProvider>
+      <SwitchProbe />
+    </AuthProvider>,
+  );
+
+  fireEvent.click(screen.getByText('trocar'));
+
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith(
+      '/auth/logout',
+      { token: 'rt-1' },
+      { headers: { Authorization: `Bearer ${access}` } },
+    ),
+  );
 });
 
 it('guarda as empresas no localStorage depois do login', async () => {
