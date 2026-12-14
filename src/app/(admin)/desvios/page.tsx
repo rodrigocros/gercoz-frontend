@@ -161,13 +161,13 @@ function DesviosContent() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Código</TableHead>
-              <TableHead>Requisito</TableHead>
-              <TableHead>Gravidade</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead>Responsável</TableHead>
-              <TableHead>Prazo</TableHead>
-              <TableHead>Lote</TableHead>
+              <TableHead scope="col">Código</TableHead>
+              <TableHead scope="col">Requisito</TableHead>
+              <TableHead scope="col">Gravidade</TableHead>
+              <TableHead scope="col">Estado</TableHead>
+              <TableHead scope="col">Responsável</TableHead>
+              <TableHead scope="col">Prazo</TableHead>
+              <TableHead scope="col">Lote</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

@@ -75,6 +75,15 @@ describe('DesviosPage', () => {
     );
   });
 
+  it('associa cada cabeçalho de coluna com scope col', () => {
+    render(<DesviosPage />);
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers.length).toBeGreaterThan(0);
+    headers.forEach((header) => {
+      expect(header).toHaveAttribute('scope', 'col');
+    });
+  });
+
   it('marca Atrasado só quando o prazo efetivo venceu e o desvio não está encerrado', () => {
     (useDeviations as jest.Mock).mockReturnValue({
       data: [

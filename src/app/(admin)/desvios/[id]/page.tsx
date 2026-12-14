@@ -118,6 +118,17 @@ export default function DesvioDetalhePage() {
     (!deviation.verifiedAt ||
       new Date(deviation.verifiedAt) <= new Date(deviation.reopenedAt));
 
+  const hasVerification =
+    deviation.verificationMethod !== null ||
+    deviation.verificationResult !== null ||
+    deviation.verificationPassed !== null ||
+    deviation.evidence !== null ||
+    deviation.verifiedBy !== null ||
+    deviation.verifiedAt !== null;
+
+  const hasReopening =
+    deviation.reopenedAt !== null || deviation.newDueAt !== null;
+
   const impactedQuantity =
     deviation.impactedQuantity === null
       ? '—'
@@ -280,43 +291,55 @@ export default function DesvioDetalhePage() {
           <TextValue value={deviation.disposition} />
         </Section>
 
-        <Section title="Verificação">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            <SummaryItem
-              label="Método"
-              value={deviation.verificationMethod ?? '—'}
-            />
-            <SummaryItem label="Eficácia" value={<VerificationLabel passed={deviation.verificationPassed} />} />
-            <SummaryItem label="Verificador" value={deviation.verifiedBy ?? '—'} />
-            <SummaryItem
-              label="Verificado em"
-              value={formatDateTime(deviation.verifiedAt)}
-            />
-          </div>
-          <div className="mt-4 grid grid-cols-1 gap-4">
-            <div className="space-y-1">
-              <p className="text-xs text-muted-foreground">Resultado</p>
-              <TextValue value={deviation.verificationResult} />
+        {hasVerification ? (
+          <Section title="Verificação">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+              <SummaryItem
+                label="Método"
+                value={deviation.verificationMethod ?? '—'}
+              />
+              <SummaryItem
+                label="Eficácia"
+                value={
+                  <VerificationLabel passed={deviation.verificationPassed} />
+                }
+              />
+              <SummaryItem
+                label="Verificador"
+                value={deviation.verifiedBy ?? '—'}
+              />
+              <SummaryItem
+                label="Verificado em"
+                value={formatDateTime(deviation.verifiedAt)}
+              />
             </div>
-            <div className="space-y-1">
-              <p className="text-xs text-muted-foreground">Evidência</p>
-              <TextValue value={deviation.evidence} />
+            <div className="mt-4 grid grid-cols-1 gap-4">
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">Resultado</p>
+                <TextValue value={deviation.verificationResult} />
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">Evidência</p>
+                <TextValue value={deviation.evidence} />
+              </div>
             </div>
-          </div>
-        </Section>
+          </Section>
+        ) : null}
 
-        <Section title="Reabertura">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            <SummaryItem
-              label="Reaberto em"
-              value={formatDateTime(deviation.reopenedAt)}
-            />
-            <SummaryItem
-              label="Novo prazo"
-              value={formatDateTime(deviation.newDueAt)}
-            />
-          </div>
-        </Section>
+        {hasReopening ? (
+          <Section title="Reabertura">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+              <SummaryItem
+                label="Reaberto em"
+                value={formatDateTime(deviation.reopenedAt)}
+              />
+              <SummaryItem
+                label="Novo prazo"
+                value={formatDateTime(deviation.newDueAt)}
+              />
+            </div>
+          </Section>
+        ) : null}
 
         <Section title="Linha do tempo">
           <ul className="space-y-3">

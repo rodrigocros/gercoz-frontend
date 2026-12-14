@@ -107,6 +107,61 @@ describe('DesvioDetalhePage', () => {
     expect(screen.getByText('Encerrado')).toBeInTheDocument();
   });
 
+  it('mostra Verificação quando há dados e omite Reabertura sem reabertura', () => {
+    render(<DesvioDetalhePage />);
+    expect(
+      screen.getByRole('heading', { name: 'Verificação' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Reabertura' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('omite Verificação e Reabertura em desvio recém-aberto', () => {
+    (useDeviation as jest.Mock).mockReturnValue({
+      data: {
+        ...detail,
+        status: 'OPEN',
+        verificationMethod: null,
+        verificationResult: null,
+        verificationPassed: null,
+        evidence: null,
+        verifiedBy: null,
+        verifiedAt: null,
+        closedAt: null,
+        reopenedAt: null,
+        newDueAt: null,
+      },
+      isLoading: false,
+      refetch: mockRefetch,
+    });
+    render(<DesvioDetalhePage />);
+    expect(
+      screen.queryByRole('heading', { name: 'Verificação' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Reabertura' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('mostra Reabertura quando o desvio foi reaberto', () => {
+    (useDeviation as jest.Mock).mockReturnValue({
+      data: {
+        ...detail,
+        status: 'IN_TREATMENT',
+        reopenedAt: '2026-12-12T10:00:00.000Z',
+        newDueAt: '2026-12-30T10:00:00.000Z',
+        closedAt: null,
+      },
+      isLoading: false,
+      refetch: mockRefetch,
+    });
+    render(<DesvioDetalhePage />);
+    expect(
+      screen.getByRole('heading', { name: 'Reabertura' }),
+    ).toBeInTheDocument();
+  });
+
   it('mostra ações do estado atual', () => {
     (useDeviation as jest.Mock).mockReturnValue({
       data: { ...detail, status: 'IN_TREATMENT' },
