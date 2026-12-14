@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   useCloseDeviation,
   useTransitionDeviation,
@@ -81,6 +81,101 @@ const emptyCloseValues = (): CloseDeviationValues => ({
   notes: '',
 });
 
+type FieldErrors<TValues> = Partial<Record<keyof TValues, string>>;
+
+function useDeviationForm<TValues extends object>(
+  open: boolean,
+  emptyValues: () => TValues,
+  validate: (values: TValues) => FieldErrors<TValues>,
+  submit: (values: TValues) => Promise<unknown>,
+  onOpenChange: (open: boolean) => void,
+  onConflict?: () => void,
+) {
+  const [values, setValues] = useState<TValues>(emptyValues);
+  const [errors, setErrors] = useState<FieldErrors<TValues>>({});
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setValues(emptyValues());
+      setErrors({});
+      setError(null);
+    }
+  }, [open, emptyValues]);
+
+  const updateField = (field: keyof TValues, value: string) => {
+    setValues((prev) => ({ ...prev, [field]: value }));
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+    if (error) setError(null);
+  };
+
+  const handleSubmit = async () => {
+    setError(null);
+    const nextErrors = validate(values);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+    try {
+      await submit(values);
+      onOpenChange(false);
+    } catch (err) {
+      setError(extractApiError(err));
+      if (isConflictError(err)) onConflict?.();
+    }
+  };
+
+  return { values, errors, error, updateField, handleSubmit };
+}
+
+interface DialogShellProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  submitLabel: string;
+  isPending: boolean;
+  error: string | null;
+  onSubmit: () => void;
+  children: ReactNode;
+}
+
+function DialogShell({
+  open,
+  onOpenChange,
+  title,
+  description,
+  submitLabel,
+  isPending,
+  error,
+  onSubmit,
+  children,
+}: DialogShellProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">{children}</div>
+
+        <ApiError error={error} />
+
+        <DialogFooter>
+          <Button className="h-11" disabled={isPending} onClick={onSubmit}>
+            {submitLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 interface FieldProps {
   id: string;
   label: string;
@@ -147,71 +242,38 @@ export function ContainDialog({
   onConflict,
 }: DeviationDialogProps) {
   const transition = useTransitionDeviation();
-  const [values, setValues] = useState<DeviationActionValues>(emptyActionValues);
-  const [errors, setErrors] = useState<ReturnType<typeof validateTransition>>({});
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      setValues(emptyActionValues());
-      setErrors({});
-      setError(null);
-    }
-  }, [open]);
-
-  const updateField = (field: keyof DeviationActionValues, value: string) => {
-    setValues((prev) => ({ ...prev, [field]: value }));
-    if (error) setError(null);
-  };
-
-  const handleSubmit = async () => {
-    setError(null);
-    const nextErrors = validateTransition('contain', values);
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-    try {
-      await transition.mutateAsync({
+  const form = useDeviationForm(
+    open,
+    emptyActionValues,
+    (values) => validateTransition('contain', values),
+    (values) =>
+      transition.mutateAsync({
         id: deviation.id,
         ...buildTransitionInput('contain', deviation.version, values),
-      });
-      onOpenChange(false);
-    } catch (err) {
-      setError(extractApiError(err));
-      if (isConflictError(err)) onConflict?.();
-    }
-  };
+      }),
+    onOpenChange,
+    onConflict,
+  );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Registrar contenção</DialogTitle>
-          <DialogDescription>
-            Informe a ação imediata para conter o desvio {deviation.code}.
-          </DialogDescription>
-        </DialogHeader>
-
-        <TextareaField
-          id="containment"
-          label="Contenção"
-          value={values.containment}
-          onChange={(v) => updateField('containment', v)}
-          error={errors.containment}
-        />
-
-        <ApiError error={error} />
-
-        <DialogFooter>
-          <Button
-            className="h-11"
-            disabled={transition.isPending}
-            onClick={handleSubmit}
-          >
-            Conter
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DialogShell
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Registrar contenção"
+      description={`Informe a ação imediata para conter o desvio ${deviation.code}.`}
+      submitLabel="Conter"
+      isPending={transition.isPending}
+      error={form.error}
+      onSubmit={form.handleSubmit}
+    >
+      <TextareaField
+        id="containment"
+        label="Contenção"
+        value={form.values.containment}
+        onChange={(v) => form.updateField('containment', v)}
+        error={form.errors.containment}
+      />
+    </DialogShell>
   );
 }
 
@@ -223,39 +285,18 @@ export function TreatmentDialog({
   mode,
 }: TreatmentDialogProps) {
   const transition = useTransitionDeviation();
-  const [values, setValues] = useState<DeviationActionValues>(emptyActionValues);
-  const [errors, setErrors] = useState<ReturnType<typeof validateTransition>>({});
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      setValues(emptyActionValues());
-      setErrors({});
-      setError(null);
-    }
-  }, [open]);
-
-  const updateField = (field: keyof DeviationActionValues, value: string) => {
-    setValues((prev) => ({ ...prev, [field]: value }));
-    if (error) setError(null);
-  };
-
-  const handleSubmit = async () => {
-    setError(null);
-    const nextErrors = validateTransition('treat', values);
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-    try {
-      await transition.mutateAsync({
+  const form = useDeviationForm(
+    open,
+    emptyActionValues,
+    (values) => validateTransition('treat', values),
+    (values) =>
+      transition.mutateAsync({
         id: deviation.id,
         ...buildTransitionInput('treat', deviation.version, values),
-      });
-      onOpenChange(false);
-    } catch (err) {
-      setError(extractApiError(err));
-      if (isConflictError(err)) onConflict?.();
-    }
-  };
+      }),
+    onOpenChange,
+    onConflict,
+  );
 
   const title = mode === 'first' ? 'Tratar desvio' : 'Revisar tratamento';
   const description =
@@ -265,55 +306,43 @@ export function TreatmentDialog({
   const submitLabel = mode === 'first' ? 'Tratar' : 'Revisar tratamento';
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          <TextareaField
-            id="treat-cause"
-            label="Causa"
-            value={values.cause}
-            onChange={(v) => updateField('cause', v)}
-            error={errors.cause}
-          />
-          <TextareaField
-            id="treat-corrective"
-            label="Ação corretiva"
-            value={values.correctiveAction}
-            onChange={(v) => updateField('correctiveAction', v)}
-            error={errors.correctiveAction}
-          />
-          <Field
-            id="treat-disposition"
-            label="Disposição"
-            value={values.disposition}
-            onChange={(v) => updateField('disposition', v)}
-          />
-          <Field
-            id="treat-notes"
-            label="Observações"
-            value={values.notes}
-            onChange={(v) => updateField('notes', v)}
-          />
-        </div>
-
-        <ApiError error={error} />
-
-        <DialogFooter>
-          <Button
-            className="h-11"
-            disabled={transition.isPending}
-            onClick={handleSubmit}
-          >
-            {submitLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DialogShell
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={description}
+      submitLabel={submitLabel}
+      isPending={transition.isPending}
+      error={form.error}
+      onSubmit={form.handleSubmit}
+    >
+      <TextareaField
+        id="treat-cause"
+        label="Causa"
+        value={form.values.cause}
+        onChange={(v) => form.updateField('cause', v)}
+        error={form.errors.cause}
+      />
+      <TextareaField
+        id="treat-corrective"
+        label="Ação corretiva"
+        value={form.values.correctiveAction}
+        onChange={(v) => form.updateField('correctiveAction', v)}
+        error={form.errors.correctiveAction}
+      />
+      <Field
+        id="treat-disposition"
+        label="Disposição"
+        value={form.values.disposition}
+        onChange={(v) => form.updateField('disposition', v)}
+      />
+      <Field
+        id="treat-notes"
+        label="Observações"
+        value={form.values.notes}
+        onChange={(v) => form.updateField('notes', v)}
+      />
+    </DialogShell>
   );
 }
 
@@ -324,122 +353,89 @@ export function VerificationDialog({
   onConflict,
 }: DeviationDialogProps) {
   const verify = useVerifyDeviation();
-  const [values, setValues] = useState<VerifyDeviationValues>(emptyVerifyValues);
-  const [errors, setErrors] = useState<ReturnType<typeof validateVerify>>({});
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      setValues(emptyVerifyValues());
-      setErrors({});
-      setError(null);
-    }
-  }, [open]);
-
-  const updateField = (field: keyof VerifyDeviationValues, value: string) => {
-    setValues((prev) => ({ ...prev, [field]: value }));
-    if (error) setError(null);
-  };
-
-  const handleSubmit = async () => {
-    setError(null);
-    const nextErrors = validateVerify(values);
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-    try {
-      await verify.mutateAsync({
+  const form = useDeviationForm(
+    open,
+    emptyVerifyValues,
+    validateVerify,
+    (values) =>
+      verify.mutateAsync({
         id: deviation.id,
         ...buildVerifyInput(deviation.version, values),
-      });
-      onOpenChange(false);
-    } catch (err) {
-      setError(extractApiError(err));
-      if (isConflictError(err)) onConflict?.();
-    }
-  };
+      }),
+    onOpenChange,
+    onConflict,
+  );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Verificar desvio</DialogTitle>
-          <DialogDescription>
-            Registre o resultado da verificação de eficácia.
-          </DialogDescription>
-        </DialogHeader>
+    <DialogShell
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Verificar desvio"
+      description="Registre o resultado da verificação de eficácia."
+      submitLabel="Verificar"
+      isPending={verify.isPending}
+      error={form.error}
+      onSubmit={form.handleSubmit}
+    >
+      <Field
+        id="verify-method"
+        label="Método"
+        value={form.values.verificationMethod}
+        onChange={(v) => form.updateField('verificationMethod', v)}
+        error={form.errors.verificationMethod}
+      />
+      <TextareaField
+        id="verify-result"
+        label="Resultado"
+        value={form.values.verificationResult}
+        onChange={(v) => form.updateField('verificationResult', v)}
+        error={form.errors.verificationResult}
+      />
+      <TextareaField
+        id="verify-evidence"
+        label="Evidência"
+        value={form.values.evidence}
+        onChange={(v) => form.updateField('evidence', v)}
+        error={form.errors.evidence}
+      />
 
-        <div className="space-y-4">
-          <Field
-            id="verify-method"
-            label="Método"
-            value={values.verificationMethod}
-            onChange={(v) => updateField('verificationMethod', v)}
-            error={errors.verificationMethod}
-          />
-          <TextareaField
-            id="verify-result"
-            label="Resultado"
-            value={values.verificationResult}
-            onChange={(v) => updateField('verificationResult', v)}
-            error={errors.verificationResult}
-          />
-          <TextareaField
-            id="verify-evidence"
-            label="Evidência"
-            value={values.evidence}
-            onChange={(v) => updateField('evidence', v)}
-            error={errors.evidence}
-          />
+      <div className="space-y-2">
+        <Label htmlFor="verify-passed">Eficácia comprovada</Label>
+        <Select
+          items={PASSED_ITEMS}
+          value={form.values.verificationPassed || null}
+          onValueChange={(value) =>
+            form.updateField(
+              'verificationPassed',
+              (value as 'true' | 'false') ?? '',
+            )
+          }
+        >
+          <SelectTrigger id="verify-passed" className="h-11 w-full">
+            <SelectValue placeholder="Selecione" />
+          </SelectTrigger>
+          <SelectContent>
+            {PASSED_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {form.errors.verificationPassed ? (
+          <p className="text-xs text-destructive">
+            {form.errors.verificationPassed}
+          </p>
+        ) : null}
+      </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="verify-passed">Eficácia comprovada</Label>
-            <Select
-              items={PASSED_ITEMS}
-              value={values.verificationPassed || null}
-              onValueChange={(value) =>
-                updateField(
-                  'verificationPassed',
-                  (value as 'true' | 'false') ?? '',
-                )
-              }
-            >
-              <SelectTrigger id="verify-passed" className="h-11 w-full">
-                <SelectValue placeholder="Selecione" />
-              </SelectTrigger>
-              <SelectContent>
-                {PASSED_ITEMS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {errors.verificationPassed ? (
-              <p className="text-xs text-destructive">{errors.verificationPassed}</p>
-            ) : null}
-          </div>
-
-          <Field
-            id="verify-notes"
-            label="Observações"
-            value={values.notes}
-            onChange={(v) => updateField('notes', v)}
-          />
-        </div>
-
-        <ApiError error={error} />
-
-        <DialogFooter>
-          <Button
-            className="h-11"
-            disabled={verify.isPending}
-            onClick={handleSubmit}
-          >
-            Verificar
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <Field
+        id="verify-notes"
+        label="Observações"
+        value={form.values.notes}
+        onChange={(v) => form.updateField('notes', v)}
+      />
+    </DialogShell>
   );
 }
 
@@ -450,75 +446,43 @@ export function CloseDeviationDialog({
   onConflict,
 }: DeviationDialogProps) {
   const close = useCloseDeviation();
-  const [values, setValues] = useState<CloseDeviationValues>(emptyCloseValues);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      setValues(emptyCloseValues());
-      setError(null);
-    }
-  }, [open]);
-
-  const updateField = (field: keyof CloseDeviationValues, value: string) => {
-    setValues((prev) => ({ ...prev, [field]: value }));
-    if (error) setError(null);
-  };
-
-  const handleSubmit = async () => {
-    setError(null);
-    const nextErrors = validateClose(values);
-    if (Object.keys(nextErrors).length > 0) return;
-    try {
-      await close.mutateAsync({
+  const form = useDeviationForm(
+    open,
+    emptyCloseValues,
+    validateClose,
+    (values) =>
+      close.mutateAsync({
         id: deviation.id,
         ...buildCloseInput(deviation.version, values),
-      });
-      onOpenChange(false);
-    } catch (err) {
-      setError(extractApiError(err));
-      if (isConflictError(err)) onConflict?.();
-    }
-  };
+      }),
+    onOpenChange,
+    onConflict,
+  );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Encerrar desvio</DialogTitle>
-          <DialogDescription>
-            Registre a disposição final do desvio {deviation.code}.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          <Field
-            id="close-disposition"
-            label="Disposição"
-            value={values.disposition}
-            onChange={(v) => updateField('disposition', v)}
-          />
-          <Field
-            id="close-notes"
-            label="Observações"
-            value={values.notes}
-            onChange={(v) => updateField('notes', v)}
-          />
-        </div>
-
-        <ApiError error={error} />
-
-        <DialogFooter>
-          <Button
-            className="h-11"
-            disabled={close.isPending}
-            onClick={handleSubmit}
-          >
-            Encerrar
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DialogShell
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Encerrar desvio"
+      description={`Registre a disposição final do desvio ${deviation.code}.`}
+      submitLabel="Encerrar"
+      isPending={close.isPending}
+      error={form.error}
+      onSubmit={form.handleSubmit}
+    >
+      <Field
+        id="close-disposition"
+        label="Disposição"
+        value={form.values.disposition}
+        onChange={(v) => form.updateField('disposition', v)}
+      />
+      <Field
+        id="close-notes"
+        label="Observações"
+        value={form.values.notes}
+        onChange={(v) => form.updateField('notes', v)}
+      />
+    </DialogShell>
   );
 }
 
@@ -529,80 +493,45 @@ export function ReopenDialog({
   onConflict,
 }: DeviationDialogProps) {
   const transition = useTransitionDeviation();
-  const [values, setValues] = useState<DeviationActionValues>(emptyActionValues);
-  const [errors, setErrors] = useState<ReturnType<typeof validateTransition>>({});
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      setValues(emptyActionValues());
-      setErrors({});
-      setError(null);
-    }
-  }, [open]);
-
-  const updateField = (field: keyof DeviationActionValues, value: string) => {
-    setValues((prev) => ({ ...prev, [field]: value }));
-    if (error) setError(null);
-  };
-
-  const handleSubmit = async () => {
-    setError(null);
-    const nextErrors = validateTransition('reopen', values);
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-    try {
-      await transition.mutateAsync({
+  const form = useDeviationForm(
+    open,
+    emptyActionValues,
+    (values) => validateTransition('reopen', values),
+    (values) =>
+      transition.mutateAsync({
         id: deviation.id,
         ...buildTransitionInput('reopen', deviation.version, values),
-      });
-      onOpenChange(false);
-    } catch (err) {
-      setError(extractApiError(err));
-      if (isConflictError(err)) onConflict?.();
-    }
-  };
+      }),
+    onOpenChange,
+    onConflict,
+  );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Reabrir desvio</DialogTitle>
-          <DialogDescription>
-            O desvio {deviation.code} voltará a ser tratado.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          <Field
-            id="reopen-due"
-            label="Novo prazo"
-            type="datetime-local"
-            value={values.newDueAt}
-            onChange={(v) => updateField('newDueAt', v)}
-            error={errors.newDueAt}
-          />
-          <TextareaField
-            id="reopen-notes"
-            label="Justificativa"
-            value={values.notes}
-            onChange={(v) => updateField('notes', v)}
-            error={errors.notes}
-          />
-        </div>
-
-        <ApiError error={error} />
-
-        <DialogFooter>
-          <Button
-            className="h-11"
-            disabled={transition.isPending}
-            onClick={handleSubmit}
-          >
-            Reabrir
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DialogShell
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Reabrir desvio"
+      description={`O desvio ${deviation.code} voltará a ser tratado.`}
+      submitLabel="Reabrir"
+      isPending={transition.isPending}
+      error={form.error}
+      onSubmit={form.handleSubmit}
+    >
+      <Field
+        id="reopen-due"
+        label="Novo prazo"
+        type="datetime-local"
+        value={form.values.newDueAt}
+        onChange={(v) => form.updateField('newDueAt', v)}
+        error={form.errors.newDueAt}
+      />
+      <TextareaField
+        id="reopen-notes"
+        label="Justificativa"
+        value={form.values.notes}
+        onChange={(v) => form.updateField('notes', v)}
+        error={form.errors.notes}
+      />
+    </DialogShell>
   );
 }

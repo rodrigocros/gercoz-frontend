@@ -84,6 +84,15 @@ describe('ContainDialog', () => {
     expect(screen.getByText('Informe a contenção')).toBeInTheDocument();
     expect(mockTransition).not.toHaveBeenCalled();
   });
+
+  it('limpa o erro de validação ao editar o campo', async () => {
+    const user = userEvent.setup();
+    render(<ContainDialog deviation={detail} open onOpenChange={jest.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Conter' }));
+    expect(screen.getByText('Informe a contenção')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Contenção'), 'Produto isolado');
+    expect(screen.queryByText('Informe a contenção')).not.toBeInTheDocument();
+  });
 });
 
 describe('TreatmentDialog', () => {
