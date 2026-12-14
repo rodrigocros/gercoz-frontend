@@ -4,6 +4,7 @@ import type {
   SheetTotals,
   Unit,
 } from '@/types/technical-sheet';
+import type { DeviationStatus, Severity } from './deviation';
 
 /** Estado do lote de produção (espelha o enum do backend). */
 export type ProductionStatus = 'PLANNED' | 'IN_PROGRESS' | 'CLOSED' | 'CANCELLED';
@@ -98,6 +99,16 @@ export interface ProductionControlDetail {
   notes: string | null;
 }
 
+/** Desvio de qualidade vinculado ao lote (omitido para COOK pela API). */
+export interface ProductionOrderDeviation {
+  id: string;
+  code: string;
+  status: DeviationStatus;
+  severity: Severity;
+  requirement: string;
+  openedAt: string;
+}
+
 /** Detalhe do lote devolvido pela API (datas em ISO no JSON). */
 export interface ProductionOrderDetail {
   id: string;
@@ -133,6 +144,7 @@ export interface ProductionOrderDetail {
   revision: ProductionOrderRevision;
   consumptions: ProductionConsumptionDetail[];
   controls: ProductionControlDetail[];
+  deviations?: ProductionOrderDeviation[];
   summary: LotSummary;
 }
 

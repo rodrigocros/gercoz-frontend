@@ -28,6 +28,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import PlanningDialog from './components/planning-dialog';
 import ConsumptionSection from './components/consumption-section';
 import ControlsSection from './components/controls-section';
+import DeviationsSection from './components/deviations-section';
 import CloseDialog from './components/close-dialog';
 import CorrectDialog from './components/correct-dialog';
 
@@ -305,6 +306,7 @@ export default function ProducaoDetalhePage() {
       <div className="mt-8 space-y-8">
         <ConsumptionSection order={order} onConflict={() => refetch()} />
         <ControlsSection order={order} onConflict={() => refetch()} />
+        <DeviationsSection order={order} />
       </div>
 
       <ConfirmDialog

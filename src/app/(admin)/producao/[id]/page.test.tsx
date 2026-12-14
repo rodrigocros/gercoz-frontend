@@ -9,7 +9,10 @@ import {
 } from '@/hooks/use-production';
 import { useAuth } from '@/contexts/auth-context';
 import { useParams } from 'next/navigation';
-import type { ProductionOrderDetail } from '@/types/production';
+import type {
+  ProductionOrderDetail,
+  ProductionOrderDeviation,
+} from '@/types/production';
 
 jest.mock('@/hooks/use-production', () => ({
   useProductionOrder: jest.fn(),
@@ -115,6 +118,15 @@ const detail: ProductionOrderDetail = {
     missingPrices: ['Farinha'],
     costPerPortion: 1.82,
   },
+};
+
+const DEV: ProductionOrderDeviation = {
+  id: 'dev-1',
+  code: 'DV-2026-0001',
+  status: 'OPEN',
+  severity: 'HIGH',
+  requirement: 'Temperatura acima do limite',
+  openedAt: '2026-12-10T08:00:00.000Z',
 };
 
 beforeEach(() => {
@@ -231,6 +243,22 @@ describe('ProducaoDetalhePage', () => {
     render(<ProducaoDetalhePage />);
     expect(screen.getByTestId('consumption')).toBeInTheDocument();
     expect(screen.getByTestId('controls')).toBeInTheDocument();
+  });
+
+  it('mostra a seção de desvios para ADMIN quando o detalhe traz desvios', () => {
+    (useProductionOrder as jest.Mock).mockReturnValue({
+      data: { ...detail, deviations: [DEV] },
+      isLoading: false,
+      refetch: mockRefetch,
+    });
+    render(<ProducaoDetalhePage />);
+    expect(screen.getByText('Desvios do lote')).toBeInTheDocument();
+  });
+
+  it('não mostra a seção de desvios para COOK sem desvios no detalhe', () => {
+    (useAuth as jest.Mock).mockReturnValue({ user: { role: 'COOK' } });
+    render(<ProducaoDetalhePage />);
+    expect(screen.queryByText('Desvios do lote')).not.toBeInTheDocument();
   });
 
   it('COOK não vê ações de escrita', () => {

@@ -129,4 +129,24 @@ describe('ModulosPage', () => {
     renderWithRole('CASHIER');
     expect(screen.queryByText('Produção')).not.toBeInTheDocument();
   });
+
+  it('mostra Desvios para ADMIN e navega para /desvios', () => {
+    renderWithRole('ADMIN');
+    expect(screen.getByText('Desvios')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Desvios'));
+    expect(mockPush).toHaveBeenCalledWith('/desvios');
+  });
+
+  it('mostra Desvios para CHEF', () => {
+    renderWithRole('CHEF');
+    expect(screen.getByText('Desvios')).toBeInTheDocument();
+  });
+
+  it('não mostra Desvios para COOK nem CASHIER', () => {
+    renderWithRole('COOK');
+    expect(screen.queryByText('Desvios')).not.toBeInTheDocument();
+    cleanup();
+    renderWithRole('CASHIER');
+    expect(screen.queryByText('Desvios')).not.toBeInTheDocument();
+  });
 });

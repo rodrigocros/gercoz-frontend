@@ -29,6 +29,7 @@ const MODULE_CONFIG: Record<string, Module[]> = {
     { title: 'Fichas Técnicas', subtitle: 'Formulação e custos', icon: '📋', href: '/fichas' },
     { title: 'Rendimento', subtitle: 'Fatores e ensaios', icon: '⚖️', href: '/rendimento' },
     { title: 'Produção', subtitle: 'Lotes e diário', icon: '🍲', href: '/producao' },
+    { title: 'Desvios', subtitle: 'Ocorrências', icon: '⚠️', href: '/desvios' },
   ],
   CASHIER: [
     { title: 'PDV', subtitle: 'Ponto de venda', icon: '🛒', href: '/pdv' },
@@ -42,6 +43,7 @@ const MODULE_CONFIG: Record<string, Module[]> = {
     { title: 'Fichas Técnicas', subtitle: 'Formulação e custos', icon: '📋', href: '/fichas' },
     { title: 'Rendimento', subtitle: 'Fatores e ensaios', icon: '⚖️', href: '/rendimento' },
     { title: 'Produção', subtitle: 'Lotes e diário', icon: '🍲', href: '/producao' },
+    { title: 'Desvios', subtitle: 'Ocorrências', icon: '⚠️', href: '/desvios' },
   ],
 };
 
