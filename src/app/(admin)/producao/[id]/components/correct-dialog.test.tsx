@@ -66,6 +66,18 @@ describe('CorrectDialog', () => {
     );
   });
 
+  it('anuncia o erro geral de validação', async () => {
+    const user = userEvent.setup();
+    render(<CorrectDialog order={order} open onOpenChange={jest.fn()} />);
+    await user.clear(screen.getByLabelText('Peso real'));
+    await user.clear(screen.getByLabelText('Porções reais'));
+    await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Informe o peso ou as porções reais',
+    );
+    expect(mockCorrect).not.toHaveBeenCalled();
+  });
+
   it('em 409 recarrega e mantém o diálogo', async () => {
     mockCorrect.mockRejectedValue({
       response: {

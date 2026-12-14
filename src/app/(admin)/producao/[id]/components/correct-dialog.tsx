@@ -127,7 +127,9 @@ export default function CorrectDialog({
         </DialogHeader>
 
         {errors.general ? (
-          <p className="text-sm text-destructive">{errors.general}</p>
+          <p role="alert" className="text-sm text-destructive">
+            {errors.general}
+          </p>
         ) : null}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

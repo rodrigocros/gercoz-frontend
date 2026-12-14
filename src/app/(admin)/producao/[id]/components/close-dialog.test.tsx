@@ -50,8 +50,8 @@ describe('CloseDialog', () => {
     render(<CloseDialog order={order} open onOpenChange={jest.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
     expect(
-      screen.getByText('Informe o peso ou as porções reais'),
-    ).toBeInTheDocument();
+      screen.getByRole('alert'),
+    ).toHaveTextContent('Informe o peso ou as porções reais');
     expect(mockClose).not.toHaveBeenCalled();
   });
 
@@ -108,6 +108,7 @@ describe('CloseDialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Só é possível fechar um lote em andamento',
     );
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(onConflict).toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });

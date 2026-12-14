@@ -158,6 +158,7 @@ export default function ConsumptionSection({
   const [editing, setEditing] =
     useState<ProductionConsumptionDetail | null>(null);
   const [editValues, setEditValues] = useState<ConsumptionValues>(emptyValues);
+  const [editErrors, setEditErrors] = useState<ConsumptionErrors>({});
   const [editError, setEditError] = useState<string | null>(null);
 
   const [removing, setRemoving] =
@@ -195,6 +196,7 @@ export default function ConsumptionSection({
   const openEdit = (consumption: ProductionConsumptionDetail) => {
     setEditing(consumption);
     setEditValues(valuesFromConsumption(consumption));
+    setEditErrors({});
     setEditError(null);
   };
 
@@ -202,7 +204,7 @@ export default function ConsumptionSection({
     if (!editing) return;
     setEditError(null);
     const nextErrors = validateConsumption(editValues);
-    setErrors(nextErrors);
+    setEditErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
     try {
@@ -261,7 +263,16 @@ export default function ConsumptionSection({
                     {consumption.ingredientName}
                   </TableCell>
                   <TableCell>
-                    {formatQuantity(consumption.quantity, consumption.unit)}
+                    {formatQuantity(
+                      consumption.quantityInIngredientUnit,
+                      consumption.ingredientUnit,
+                    )}
+                    {consumption.unit !== consumption.ingredientUnit ? (
+                      <span className="block text-xs text-muted-foreground">
+                        Consumido:{' '}
+                        {formatQuantity(consumption.quantity, consumption.unit)}
+                      </span>
+                    ) : null}
                   </TableCell>
                   <TableCell>
                     {consumption.priceMissing ? (
@@ -385,7 +396,7 @@ export default function ConsumptionSection({
               inputMode="decimal"
               value={editValues.quantity}
               onChange={(v) => updateEditField('quantity', v)}
-              error={errors.quantity}
+              error={editErrors.quantity}
             />
             <UnitSelect
               value={editValues.unit}

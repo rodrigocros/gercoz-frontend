@@ -150,6 +150,34 @@ describe('ConsumptionSection', () => {
     });
   });
 
+  it('mostra a quantidade na unidade do insumo quando difere da consumida', () => {
+    const order = {
+      ...baseOrder,
+      consumptions: [{
+        ...baseOrder.consumptions[0],
+        ingredientUnit: 'G' as const, quantity: 1.5, unit: 'KG' as const,
+        quantityInIngredientUnit: 1500,
+      }],
+    };
+    render(<ConsumptionSection order={order} />);
+    expect(screen.getByText('1.500 g')).toBeInTheDocument();
+    expect(screen.getByText('Consumido: 1,5 kg')).toBeInTheDocument();
+  });
+
+  it('não vaza erro do formulário de inclusão para a edição', async () => {
+    const user = userEvent.setup();
+    render(<ConsumptionSection order={baseOrder} />);
+    await user.click(screen.getByRole('button', { name: 'Registrar consumo' }));
+    expect(await screen.findByText('Escolha o insumo')).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'Editar Peito de frango' }),
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(
+      within(dialog).queryByText('Informe a quantidade (maior que zero)'),
+    ).not.toBeInTheDocument();
+  });
+
   it('não oferece escrita fora de IN_PROGRESS', () => {
     render(
       <ConsumptionSection order={{ ...baseOrder, status: 'CLOSED' }} />,
