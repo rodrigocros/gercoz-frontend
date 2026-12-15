@@ -247,7 +247,7 @@ export default function ConsumptionSection({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Ingrediente</TableHead>
+                <TableHead>Insumo</TableHead>
                 <TableHead>Quantidade</TableHead>
                 <TableHead>Preço</TableHead>
                 <TableHead>Custo</TableHead>

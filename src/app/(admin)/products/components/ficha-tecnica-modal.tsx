@@ -45,7 +45,7 @@ export default function FichaTecnicaModal({ productId, onClose }: Props) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Ingrediente</TableHead>
+                  <TableHead>Insumo</TableHead>
                   <TableHead>Quantidade</TableHead>
                   <TableHead>Unidade</TableHead>
                   <TableHead>Custo Unit.</TableHead>

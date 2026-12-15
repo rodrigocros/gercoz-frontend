@@ -85,7 +85,7 @@ export default function IngredientsPage() {
   return (
     <div className="p-6">
       <div className="flex justify-between items-center mb-4">
-        <h1 className="text-2xl font-bold">Ingredientes</h1>
+        <h1 className="text-2xl font-bold">Insumos</h1>
         <div className="flex gap-3">
           <Input
             placeholder="Buscar..."
@@ -99,7 +99,7 @@ export default function IngredientsPage() {
               setFormOpen(true);
             }}
           >
-            Novo Ingrediente
+            Novo Insumo
           </Button>
         </div>
       </div>

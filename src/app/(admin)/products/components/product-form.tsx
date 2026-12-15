@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/select';
 
 const recipeItemSchema = z.object({
-  ingredientId: z.string().min(1, 'Selecione um ingrediente'),
+  ingredientId: z.string().min(1, 'Selecione um insumo'),
   quantity: z.coerce.number().min(0.001, 'Quantidade deve ser maior que 0'),
   unit: z.enum(['G', 'KG', 'ML', 'L', 'UN']),
 });
@@ -31,7 +31,7 @@ const schema = z.object({
   categoryId: z.string().optional().transform(v => v || undefined),
   salePrice: z.coerce.number().min(0),
   preparationTime: z.coerce.number().min(1).default(15),
-  recipeItems: z.array(recipeItemSchema).min(1, 'Adicione pelo menos 1 ingrediente à receita'),
+  recipeItems: z.array(recipeItemSchema).min(1, 'Adicione pelo menos 1 insumo à receita'),
 });
 
 type FormInput = z.input<typeof schema>;
@@ -183,14 +183,14 @@ export default function ProductForm({ product, onSuccess }: Props) {
             variant="outline"
             onClick={() => append({ ingredientId: '', quantity: 0, unit: 'KG' })}
           >
-            + Ingrediente
+            + Insumo
           </Button>
         </div>
 
         {fields.map((field, idx) => (
           <div key={field.id} className="grid grid-cols-[1fr_80px_80px_32px] gap-2 items-end">
             <div>
-              <Label className="text-xs">Ingrediente</Label>
+              <Label className="text-xs">Insumo</Label>
               <Select
                 value={watchedItems[idx]?.ingredientId ?? ''}
                 onValueChange={(v) => {

@@ -39,7 +39,7 @@ describe('ModulosPage', () => {
     renderWithRole('ADMIN');
     expect(screen.getByText('Dashboard')).toBeInTheDocument();
     expect(screen.getByText('Produtos')).toBeInTheDocument();
-    expect(screen.getByText('Ingredientes')).toBeInTheDocument();
+    expect(screen.getByText('Insumos')).toBeInTheDocument();
     expect(screen.getByText('Fornecedor')).toBeInTheDocument();
   });
 

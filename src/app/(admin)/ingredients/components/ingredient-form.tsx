@@ -79,7 +79,7 @@ export default function IngredientForm({ ingredient, onSuccess }: Props) {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 p-2" noValidate>
       <h2 className="text-lg font-semibold">
-        {ingredient ? 'Editar Ingrediente' : 'Novo Ingrediente'}
+        {ingredient ? 'Editar Insumo' : 'Novo Insumo'}
       </h2>
 
       <div>
