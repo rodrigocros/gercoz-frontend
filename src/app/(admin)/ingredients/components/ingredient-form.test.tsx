@@ -1,11 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import IngredientForm from './ingredient-form';
-import { useSuppliers } from '@/hooks/use-suppliers';
 import { useCreateIngredient, useUpdateIngredient } from '@/hooks/use-ingredients';
-
-jest.mock('@/hooks/use-suppliers', () => ({
-  useSuppliers: jest.fn(),
-}));
 
 jest.mock('@/hooks/use-ingredients', () => ({
   useCreateIngredient: jest.fn(),
@@ -15,114 +10,78 @@ jest.mock('@/hooks/use-ingredients', () => ({
 const mockCreate = { mutateAsync: jest.fn().mockResolvedValue({}) };
 const mockUpdate = { mutateAsync: jest.fn().mockResolvedValue({}) };
 
+const ingredient = {
+  id: '1',
+  name: 'Farinha',
+  unit: 'KG',
+  costPrice: 3.5,
+  stock: 10,
+  minStock: 2,
+  supplierId: 'sup-1',
+  isActive: true,
+  purchaseCount: 0,
+};
+
 beforeEach(() => {
   jest.clearAllMocks();
   (useCreateIngredient as jest.Mock).mockReturnValue(mockCreate);
   (useUpdateIngredient as jest.Mock).mockReturnValue(mockUpdate);
-  (useSuppliers as jest.Mock).mockReturnValue({ data: [], isLoading: false });
 });
 
 describe('IngredientForm', () => {
-  it('renderiza link "Cadastrar fornecedor" apontando para /suppliers', () => {
+  it('não pede custo nem fornecedor no cadastro do insumo', () => {
     render(<IngredientForm onSuccess={jest.fn()} />);
 
-    const link = screen.getByRole('link', { name: 'Cadastrar fornecedor' });
-    expect(link).toHaveAttribute('href', '/suppliers');
+    expect(screen.queryByLabelText(/custo/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('combobox', { name: 'Fornecedor' }),
+    ).not.toBeInTheDocument();
   });
 
-  it('mostra no select os fornecedores ativos', () => {
-    (useSuppliers as jest.Mock).mockReturnValue({
-      data: [
-        { id: 'sup-1', name: 'Fornecedor Ativo', isActive: true },
-        { id: 'sup-2', name: 'Fornecedor Inativo', isActive: false },
-      ],
-      isLoading: false,
-    });
+  it('não envia costPrice nem supplierId ao criar insumo', async () => {
+    const onSuccess = jest.fn();
+    render(<IngredientForm onSuccess={onSuccess} />);
 
-    const ingredient = {
-      id: '1',
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Farinha' } });
+    fireEvent.change(screen.getByLabelText('Estoque'), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('Estoque Mínimo'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: /salvar/i }));
+
+    await waitFor(() => expect(mockCreate.mutateAsync).toHaveBeenCalled());
+    expect(mockCreate.mutateAsync).toHaveBeenCalledWith({
       name: 'Farinha',
       unit: 'KG',
-      costPrice: 3.5,
       stock: 10,
       minStock: 2,
-      supplierId: 'sup-1',
-      isActive: true,
-      purchaseCount: 0,
-    };
-
-    render(<IngredientForm ingredient={ingredient} onSuccess={jest.fn()} />);
-
-    expect(screen.getByRole('combobox', { name: 'Fornecedor' })).toHaveTextContent(
-      'Fornecedor Ativo',
-    );
-  });
-
-  it('mostra o fornecedor já vinculado mesmo que inativo', () => {
-    (useSuppliers as jest.Mock).mockReturnValue({
-      data: [{ id: 'sup-2', name: 'Fornecedor Inativo', isActive: false }],
-      isLoading: false,
     });
-
-    const ingredient = {
-      id: '1',
-      name: 'Farinha',
-      unit: 'KG',
-      costPrice: 3.5,
-      stock: 10,
-      minStock: 2,
-      supplierId: 'sup-2',
-      isActive: true,
-      purchaseCount: 0,
-    };
-
-    render(<IngredientForm ingredient={ingredient} onSuccess={jest.fn()} />);
-
-    expect(screen.getByRole('combobox', { name: 'Fornecedor' })).toHaveTextContent(
-      'Fornecedor Inativo',
-    );
+    expect(onSuccess).toHaveBeenCalled();
   });
 
   it('desabilita a unidade quando purchaseCount > 0', () => {
-    const ingredient = {
-      id: '1',
-      name: 'Farinha',
-      unit: 'KG',
-      costPrice: 3.5,
-      stock: 10,
-      minStock: 2,
-      supplierId: null,
-      isActive: true,
-      purchaseCount: 3,
-    };
-
-    render(<IngredientForm ingredient={ingredient} onSuccess={jest.fn()} />);
+    render(
+      <IngredientForm
+        ingredient={{ ...ingredient, purchaseCount: 3 }}
+        onSuccess={jest.fn()}
+      />,
+    );
 
     expect(screen.getByRole('combobox', { name: 'Unidade' })).toBeDisabled();
   });
 
-  it('envia supplierId ao salvar', async () => {
+  it('não envia costPrice nem supplierId ao editar insumo', async () => {
     const onSuccess = jest.fn();
-    const ingredient = {
-      id: '1',
-      name: 'Farinha',
-      unit: 'KG',
-      costPrice: 3.5,
-      stock: 10,
-      minStock: 2,
-      supplierId: 'sup-1',
-      isActive: true,
-      purchaseCount: 0,
-    };
-
     render(<IngredientForm ingredient={ingredient} onSuccess={onSuccess} />);
 
     fireEvent.click(screen.getByRole('button', { name: /salvar/i }));
 
     await waitFor(() => expect(mockUpdate.mutateAsync).toHaveBeenCalled());
-    expect(mockUpdate.mutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ id: '1', supplierId: 'sup-1' }),
-    );
+    expect(mockUpdate.mutateAsync).toHaveBeenCalledWith({
+      id: '1',
+      name: 'Farinha',
+      unit: 'KG',
+      stock: 10,
+      minStock: 2,
+    });
     expect(onSuccess).toHaveBeenCalled();
   });
 });
