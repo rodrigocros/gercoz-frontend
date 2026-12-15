@@ -18,7 +18,6 @@ import {
 const schema = z.object({
   name: z.string().min(1, 'Nome obrigatório'),
   unit: z.enum(['G', 'KG', 'ML', 'L', 'UN']),
-  stock: z.coerce.number().min(0),
   minStock: z.coerce.number().min(0),
 });
 
@@ -45,7 +44,6 @@ export default function IngredientForm({ ingredient, onSuccess }: Props) {
     defaultValues: {
       name: ingredient?.name ?? '',
       unit: (ingredient?.unit as FormData['unit']) ?? 'KG',
-      stock: ingredient?.stock ?? 0,
       minStock: ingredient?.minStock ?? 0,
     },
   });
@@ -97,18 +95,12 @@ export default function IngredientForm({ ingredient, onSuccess }: Props) {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Custo e fornecedor são atualizados automaticamente ao registrar compras.
+        Estoque, custo e fornecedor são atualizados automaticamente ao registrar compras.
       </p>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <Label htmlFor="stock">Estoque</Label>
-          <Input id="stock" type="number" step="0.001" {...register('stock')} />
-        </div>
-        <div>
-          <Label htmlFor="minStock">Estoque Mínimo</Label>
-          <Input id="minStock" type="number" step="0.001" {...register('minStock')} />
-        </div>
+      <div>
+        <Label htmlFor="minStock">Estoque Mínimo</Label>
+        <Input id="minStock" type="number" step="0.001" {...register('minStock')} />
       </div>
 
       <Button type="submit" disabled={isSubmitting} className="w-full">

@@ -29,21 +29,22 @@ beforeEach(() => {
 });
 
 describe('IngredientForm', () => {
-  it('não pede custo nem fornecedor no cadastro do insumo', () => {
+  it('não pede custo, fornecedor nem estoque no cadastro do insumo', () => {
     render(<IngredientForm onSuccess={jest.fn()} />);
 
     expect(screen.queryByLabelText(/custo/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Estoque')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Estoque Mínimo')).toBeInTheDocument();
     expect(
       screen.queryByRole('combobox', { name: 'Fornecedor' }),
     ).not.toBeInTheDocument();
   });
 
-  it('não envia costPrice nem supplierId ao criar insumo', async () => {
+  it('não envia costPrice, supplierId nem stock ao criar insumo', async () => {
     const onSuccess = jest.fn();
     render(<IngredientForm onSuccess={onSuccess} />);
 
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Farinha' } });
-    fireEvent.change(screen.getByLabelText('Estoque'), { target: { value: '10' } });
     fireEvent.change(screen.getByLabelText('Estoque Mínimo'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: /salvar/i }));
 
@@ -51,7 +52,6 @@ describe('IngredientForm', () => {
     expect(mockCreate.mutateAsync).toHaveBeenCalledWith({
       name: 'Farinha',
       unit: 'KG',
-      stock: 10,
       minStock: 2,
     });
     expect(onSuccess).toHaveBeenCalled();
@@ -68,10 +68,11 @@ describe('IngredientForm', () => {
     expect(screen.getByRole('combobox', { name: 'Unidade' })).toBeDisabled();
   });
 
-  it('não envia costPrice nem supplierId ao editar insumo', async () => {
+  it('não envia costPrice, supplierId nem stock ao editar insumo', async () => {
     const onSuccess = jest.fn();
     render(<IngredientForm ingredient={ingredient} onSuccess={onSuccess} />);
 
+    expect(screen.queryByLabelText('Estoque')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /salvar/i }));
 
     await waitFor(() => expect(mockUpdate.mutateAsync).toHaveBeenCalled());
@@ -79,7 +80,6 @@ describe('IngredientForm', () => {
       id: '1',
       name: 'Farinha',
       unit: 'KG',
-      stock: 10,
       minStock: 2,
     });
     expect(onSuccess).toHaveBeenCalled();
