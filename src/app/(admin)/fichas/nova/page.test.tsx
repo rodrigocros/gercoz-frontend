@@ -32,6 +32,20 @@ beforeEach(() => {
 });
 
 describe('NovaFichaPage', () => {
+  it('mantém o cabeçalho da ficha técnica durante o cadastro', () => {
+    render(<NovaFichaPage />);
+    expect(screen.getByRole('heading', { name: 'Nova ficha' })).toBeInTheDocument();
+    expect(screen.getByText('Ficha técnica')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Código'), { target: { value: 'PROT-002' } });
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Molho' } });
+    fireEvent.change(screen.getByLabelText('Setor'), { target: { value: 'Cozinha' } });
+
+    expect(screen.getByRole('heading', { name: 'PROT-002' })).toBeInTheDocument();
+    expect(screen.getByText('Molho')).toBeInTheDocument();
+    expect(screen.getByText('Setor: Cozinha')).toBeInTheDocument();
+  });
+
   it('cria ficha do zero e abre o editor da primeira revisão', async () => {
     mockCreate.mockResolvedValueOnce({ id: 's9', revisions: [{ id: 'r9' }] });
     render(<NovaFichaPage />);

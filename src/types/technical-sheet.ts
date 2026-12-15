@@ -151,12 +151,7 @@ export interface RevisionItemPayload {
   unit: Unit;
   fc?: number;
   fco?: number;
-  /**
-   * Fatores explícitos aceitos pela API (SheetItemDto) para fixar um fator
-   * específico, e presentes nas respostas de leitura. O editor de rascunho
-   * deliberadamente não os envia, para que o servidor re-resolva o fator
-   * aprovado e vigente mais recente.
-   */
+  /** Fatores do catálogo escolhidos para FC/FCo do item de insumo. */
   factorId?: string;
   fcoFactorId?: string;
   notes?: string;

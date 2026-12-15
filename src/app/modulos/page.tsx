@@ -27,7 +27,7 @@ const MODULE_CONFIG: Record<string, Module[]> = {
     { title: 'Cardápio', subtitle: 'Menu digital', icon: '🍕', href: '/menu' },
     { title: 'KDS', subtitle: 'Cozinha', icon: '👨‍🍳', href: '/kds' },
     { title: 'Fichas Técnicas', subtitle: 'Formulação e custos', icon: '📋', href: '/fichas' },
-    { title: 'Rendimento', subtitle: 'Fatores e ensaios', icon: '⚖️', href: '/rendimento' },
+    { title: 'Rendimento', subtitle: 'Fatores de rendimento', icon: '⚖️', href: '/rendimento' },
     { title: 'Produção', subtitle: 'Lotes e diário', icon: '🍲', href: '/producao' },
     { title: 'Desvios', subtitle: 'Ocorrências', icon: '⚠️', href: '/desvios' },
   ],
@@ -41,7 +41,7 @@ const MODULE_CONFIG: Record<string, Module[]> = {
   ],
   CHEF: [
     { title: 'Fichas Técnicas', subtitle: 'Formulação e custos', icon: '📋', href: '/fichas' },
-    { title: 'Rendimento', subtitle: 'Fatores e ensaios', icon: '⚖️', href: '/rendimento' },
+    { title: 'Rendimento', subtitle: 'Fatores de rendimento', icon: '⚖️', href: '/rendimento' },
     { title: 'Produção', subtitle: 'Lotes e diário', icon: '🍲', href: '/producao' },
     { title: 'Desvios', subtitle: 'Ocorrências', icon: '⚠️', href: '/desvios' },
   ],

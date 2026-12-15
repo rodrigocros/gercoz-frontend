@@ -51,6 +51,9 @@ describe('FichaDetalhePage', () => {
   it('mostra a revisão aprovada somente leitura com criar nova revisão', () => {
     (useTechnicalSheet as jest.Mock).mockReturnValue({ data: sheet(revision('APPROVED')), isLoading: false });
     render(<FichaDetalhePage />);
+    expect(screen.getByRole('heading', { name: 'PROT-001' })).toBeInTheDocument();
+    expect(screen.getByText('Peito de frango desfiado')).toBeInTheDocument();
+    expect(screen.getByText('Ativa')).toBeInTheDocument();
     expect(screen.getByText('Aprovada')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Criar nova revisão' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Salvar rascunho' })).not.toBeInTheDocument();

@@ -9,9 +9,9 @@ import type {
   TechnicalSheetRevision,
   Unit,
 } from '@/types/technical-sheet';
-import type { YieldFactor } from '@/types/yields';
+import type { YieldCatalogFactor } from '@/types/yields';
 import { parseDecimal } from './number';
-import { automaticFactorKind, findEligibleFactor } from './yields';
+import { factorAppliesToBase } from './yields';
 
 export interface DraftItem {
   /** Client-only stable React key; never sent to the API. */
@@ -26,10 +26,8 @@ export interface DraftItem {
   unit: Unit;
   fc: string;
   fco: string;
-  /** Insumo herdando FC do fator homologado (omitir fc no payload). */
-  fcFromFactor?: boolean;
-  /** Insumo herdando FCo do fator homologado (omitir fco no payload). */
-  fcoFromFactor?: boolean;
+  /** Fator do catálogo escolhido para FCo (omitir fco no payload). */
+  fcoFactorId?: string | null;
   notes: string;
 }
 
@@ -114,8 +112,7 @@ export const draftFromRevision = (
     unit: item.unit,
     fc: toDraftNumber(item.fc),
     fco: toDraftNumber(item.fco),
-    fcFromFactor: item.kind === 'INGREDIENT' && !!item.factorId,
-    fcoFromFactor: item.kind === 'INGREDIENT' && !!item.fcoFactorId,
+    fcoFactorId: item.kind === 'INGREDIENT' ? item.fcoFactorId ?? null : null,
     notes: item.notes ?? '',
   })),
   steps: (revision.steps ?? []).map((step) => ({
@@ -166,10 +163,14 @@ const buildItemPayload = (item: DraftItem): RevisionItemPayload | null => {
   }
 
   const fc = parseDecimal(item.fc);
-  if (fc !== undefined && !item.fcFromFactor) payload.fc = fc;
+  if (fc !== undefined) payload.fc = fc;
 
-  const fco = parseDecimal(item.fco);
-  if (fco !== undefined && !item.fcoFromFactor) payload.fco = fco;
+  if (item.kind === 'INGREDIENT' && item.fcoFactorId) {
+    payload.fcoFactorId = item.fcoFactorId;
+  } else {
+    const fco = parseDecimal(item.fco);
+    if (fco !== undefined) payload.fco = fco;
+  }
 
   const notes = optionalText(item.notes);
   if (notes !== undefined) payload.notes = notes;
@@ -262,69 +263,39 @@ export interface SheetFactorConflict {
 }
 
 /**
- * Detecta conflitos de herança de fator em itens de insumo.
- * Só inspeciona itens INGREDIENT com `ingredientId` não vazio.
+ * Valida o fator de cocção (FCo) escolhido do catálogo em itens de insumo:
+ * precisa continuar existindo e ser aplicável à base do item.
  */
 export const sheetFactorConflicts = (
   draft: DraftState,
-  factors: YieldFactor[],
-  now?: Date,
+  factors: YieldCatalogFactor[],
 ): SheetFactorConflict[] => {
   const conflicts: SheetFactorConflict[] = [];
+  const byId = new Map(factors.map((factor) => [factor.id, factor]));
 
   draft.items.forEach((item, index) => {
     if (item.kind !== 'INGREDIENT' || !item.ingredientId) return;
 
     const row = index + 1;
-    const ingredientId = item.ingredientId;
 
-    const fields: {
-      field: 'FC' | 'FCo';
-      kind: 'FC' | 'FCO';
-      fromFactor: boolean;
-      manualText: string;
-    }[] = [
-      { field: 'FC', kind: 'FC', fromFactor: !!item.fcFromFactor, manualText: item.fc },
-      { field: 'FCo', kind: 'FCO', fromFactor: !!item.fcoFromFactor, manualText: item.fco },
-    ];
+    const factorId = item.fcoFactorId;
+    if (!factorId) return;
 
-    for (const { field, kind, fromFactor, manualText } of fields) {
-      const auto = automaticFactorKind(item.base, kind);
+    if (!byId.has(factorId)) {
+      conflicts.push({
+        row,
+        field: 'FCo',
+        message: `O fator de FCo do item ${row} não está mais disponível. Escolha outro fator ou use "Informar manualmente".`,
+      });
+      return;
+    }
 
-      if (fromFactor) {
-        if (!auto) {
-          conflicts.push({
-            row,
-            field,
-            message: `O valor herdado de ${field} do item ${row} não se aplica à base ${item.base}. Use "Informar manualmente".`,
-          });
-          continue;
-        }
-
-        if (
-          findEligibleFactor(factors, { ingredientId, kind, now }) === null
-        ) {
-          conflicts.push({
-            row,
-            field,
-            message: `O fator de ${field} do item ${row} não está mais aprovado ou vigente. Use "Informar manualmente" ou ajuste o fator.`,
-          });
-        }
-
-        continue;
-      }
-
-      if (
-        auto &&
-        findEligibleFactor(factors, { ingredientId, kind, now }) !== null &&
-        parseDecimal(manualText) !== undefined
-      ) {
-        conflicts.push({
-          row,
-          field,
-          message: `Há fator de ${field} homologado para o item ${row}. Vá em "Formulação" e clique em "Usar fator herdado".`,
-        });
-      }
+    if (!factorAppliesToBase(item.base, 'FCO')) {
+      conflicts.push({
+        row,
+        field: 'FCo',
+        message: `O fator de FCo do item ${row} não se aplica à base ${item.base}. Use "Informar manualmente".`,
+      });
     }
   });
 

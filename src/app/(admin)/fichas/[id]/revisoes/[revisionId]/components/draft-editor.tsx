@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  useTechnicalSheet,
   useTechnicalSheetRevision,
   useUpdateRevision,
 } from '@/hooks/use-technical-sheets';
 import { useSheetTotals } from '@/hooks/use-sheet-totals';
-import { useYieldFactors } from '@/hooks/use-yields';
+import { useCatalogFactors } from '@/hooks/use-yields';
 import type { DraftState } from '@/lib/sheet-payload';
 import { buildRevisionPayload, draftFromRevision, sheetFactorConflicts } from '@/lib/sheet-payload';
 import { extractApiError } from '@/lib/api-error';
@@ -23,6 +24,7 @@ import ProcessTab from './process-tab';
 import YieldTab from './yield-tab';
 import CostsTab from './costs-tab';
 import TotalsFooter from './totals-footer';
+import SheetHeader from '../../../../components/sheet-header';
 
 interface DraftEditorProps {
   sheetId: string;
@@ -31,13 +33,14 @@ interface DraftEditorProps {
 
 export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
   const router = useRouter();
+  const { data: sheet } = useTechnicalSheet(sheetId);
   const { data: revision } = useTechnicalSheetRevision(sheetId, revisionId);
   const { mutateAsync: updateRevision, isPending } = useUpdateRevision();
   const {
     data: factors,
     isLoading: factorsLoading,
     error: factorsError,
-  } = useYieldFactors({ status: 'APPROVED' });
+  } = useCatalogFactors();
 
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -102,11 +105,15 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
 
   return (
     <div className="flex min-h-screen flex-col p-6">
-      <header className="mb-4">
-        <h1 className="text-2xl font-bold">
-          Revisão {revision.revisionNumber} — rascunho
-        </h1>
-      </header>
+      <SheetHeader
+        code={sheet?.code ?? 'Ficha técnica'}
+        name={sheet?.name ?? ''}
+        sector={sheet?.sector}
+        isActive={sheet?.isActive}
+        status={revision.status}
+        supersededAt={revision.supersededAt}
+        revisionNumber={revision.revisionNumber}
+      />
 
       <Tabs defaultValue="formulacao" className="flex-1 gap-4">
         <TabsList>
@@ -147,7 +154,7 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
 
           {factorsError ? (
             <p role="alert" className="text-sm text-destructive">
-              Não foi possível carregar os fatores aprovados.
+              Não foi possível carregar os fatores.
             </p>
           ) : null}
 

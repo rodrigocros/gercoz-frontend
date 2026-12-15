@@ -45,6 +45,7 @@ export default function YieldTab({ draft, onChange }: YieldTabProps) {
         <span className="text-sm font-medium">Unidade do rendimento</span>
         <Select
           value={draft.yieldUnit}
+          items={UNITS.map((unit) => ({ value: unit, label: unit }))}
           onValueChange={(next) =>
             onChange({ ...draft, yieldUnit: next as Unit })
           }
@@ -82,6 +83,7 @@ export default function YieldTab({ draft, onChange }: YieldTabProps) {
         <span className="text-sm font-medium">Unidade da porção</span>
         <Select
           value={draft.portionUnit}
+          items={UNITS.map((unit) => ({ value: unit, label: unit }))}
           onValueChange={(next) =>
             onChange({ ...draft, portionUnit: next as Unit })
           }
@@ -119,6 +121,7 @@ export default function YieldTab({ draft, onChange }: YieldTabProps) {
         <span className="text-sm font-medium">Política de sobra</span>
         <Select
           value={draft.leftoverPolicy}
+          items={LEFTOVER_POLICIES}
           onValueChange={(next) =>
             onChange({ ...draft, leftoverPolicy: next as LeftoverPolicy })
           }

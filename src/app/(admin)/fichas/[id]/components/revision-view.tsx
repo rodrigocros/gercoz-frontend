@@ -96,22 +96,7 @@ export default function RevisionView({
                 <TableBody>
                   {items.map((item) => (
                     <TableRow key={item.id}>
-                      <TableCell>
-                        <div className="flex flex-col">
-                          <span>{itemLabel(item)}</span>
-                          {item.kind === 'INGREDIENT' && item.ingredientId ? (
-                            <a
-                              href={`/rendimento?ingrediente=${item.ingredientId}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              aria-label="Fatores do insumo (abre em nova aba)"
-                              className="inline-flex h-11 w-fit items-center text-xs font-medium text-primary underline-offset-4 hover:underline"
-                            >
-                              Fatores do insumo
-                            </a>
-                          ) : null}
-                        </div>
-                      </TableCell>
+                      <TableCell>{itemLabel(item)}</TableCell>
                       <TableCell>{item.base}</TableCell>
                       <TableCell>
                         {formatQuantity(item.quantity, item.unit)}

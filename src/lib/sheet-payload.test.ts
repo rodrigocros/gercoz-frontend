@@ -1,5 +1,5 @@
 import type { TechnicalSheetRevision } from '@/types/technical-sheet';
-import type { YieldFactor } from '@/types/yields';
+import type { YieldCatalogFactor } from '@/types/yields';
 import type { DraftItem, DraftState } from './sheet-payload';
 import {
   buildRevisionPayload,
@@ -64,18 +64,21 @@ describe('buildRevisionPayload', () => {
     });
   });
 
-  it('omite fc/fco quando a flag de fator herdado está ativa, mesmo com texto salvo', () => {
+  it('envia fc manual e fcoFactorId quando o fator de FCo foi escolhido', () => {
     const draft = {
       ...emptyDraft(),
       items: [{
         kind: 'INGREDIENT' as const, ingredientId: 'ing-1', subrecipeRevisionId: null,
         base: 'PC' as const, quantity: '1', unit: 'KG' as const,
         fc: '1,1', fco: '0,8', notes: '',
-        fcFromFactor: true, fcoFromFactor: false,
+        fcoFactorId: 'f2',
       }],
     };
     expect(buildRevisionPayload(draft).items).toEqual([
-      { kind: 'INGREDIENT', ingredientId: 'ing-1', base: 'PC', quantity: 1, unit: 'KG', fco: 0.8 },
+      {
+        kind: 'INGREDIENT', ingredientId: 'ing-1', base: 'PC', quantity: 1,
+        unit: 'KG', fc: 1.1, fcoFactorId: 'f2',
+      },
     ]);
   });
 });
@@ -124,7 +127,7 @@ describe('draftFromRevision', () => {
     expect(draft.allergens[0].rowKey).toBeTruthy();
   });
 
-  it('marca as flags de herança a partir dos factorIds do insumo, preservando o texto', () => {
+  it('reidrata fcoFactorId e os textos de FC/FCo do insumo', () => {
     const draft = draftFromRevision({
       yieldWeight: 1, yieldUnit: 'KG', standardPortion: null, portionUnit: 'G',
       plannedPortions: null, leftoverPolicy: 'ALL_TO_PORTIONS',
@@ -137,13 +140,13 @@ describe('draftFromRevision', () => {
       steps: [], allergens: [],
     } as unknown as TechnicalSheetRevision);
 
-    expect(draft.items[0].fcFromFactor).toBe(true);
-    expect(draft.items[0].fcoFromFactor).toBe(true);
+    expect(draft.items[0].fcoFactorId).toBe('f2');
     expect(draft.items[0].fc).toBe('1,1');
     expect(draft.items[0].fco).toBe('0,72');
+    expect(draft.items[0]).not.toHaveProperty('factorId');
   });
 
-  it('não marca as flags para subreceitas', () => {
+  it('não reidrata fator em subreceitas', () => {
     const draft = draftFromRevision({
       yieldWeight: 1, yieldUnit: 'KG', standardPortion: null, portionUnit: 'G',
       plannedPortions: null, leftoverPolicy: 'ALL_TO_PORTIONS',
@@ -160,24 +163,13 @@ describe('draftFromRevision', () => {
       steps: [], allergens: [],
     } as unknown as TechnicalSheetRevision);
 
-    expect(draft.items[0].fcFromFactor).toBe(false);
-    expect(draft.items[0].fcoFromFactor).toBe(false);
+    expect(draft.items[0].fcoFactorId).toBeNull();
   });
 });
 
 describe('sheetFactorConflicts', () => {
-  const approvedFc = (): YieldFactor => ({
-    id: 'f1', restaurantId: 'r1', ingredientId: 'ing-1', kind: 'FC',
-    value: 1.1, cut: null, method: null, equipment: null, weighingPoint: null,
-    source: null, sourceRef: null, notes: null, sampleSize: null,
-    validFrom: null, validTo: null, status: 'APPROVED',
-    createdBy: 'u1', approvedBy: 'u1', approvedAt: '2026-01-01T00:00:00.000Z',
-    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
-  });
-
-  const approvedFco = (): YieldFactor => ({
-    ...approvedFc(), id: 'f2', kind: 'FCO', value: 0.8,
-  });
+  const factor = (id: string): YieldCatalogFactor =>
+    ({ id, fator: 1.1 } as YieldCatalogFactor);
 
   const item = (overrides: Partial<DraftItem> = {}): DraftItem => ({
     rowKey: 'row-x',
@@ -189,6 +181,7 @@ describe('sheetFactorConflicts', () => {
     unit: 'KG',
     fc: '',
     fco: '',
+    fcoFactorId: null,
     notes: '',
     ...overrides,
   });
@@ -198,93 +191,76 @@ describe('sheetFactorConflicts', () => {
     items,
   });
 
-  it('conflita quando há fator FC homologado e valor manual preenchido', () => {
+  it('não conflita com valores manuais', () => {
     expect(
-      sheetFactorConflicts(draftWith([item({ fc: '1,2' })]), [approvedFc()]),
-    ).toEqual([
-      {
-        row: 1,
-        field: 'FC',
-        message: 'Há fator de FC homologado para o item 1. Vá em "Formulação" e clique em "Usar fator herdado".',
-      },
-    ]);
+      sheetFactorConflicts(draftWith([item({ fc: '1,2', fco: '0,8' })]), [
+        factor('f1'),
+      ]),
+    ).toEqual([]);
   });
 
-  it('conflita quando a herança aponta para fator vencido', () => {
-    const expired = { ...approvedFc(), validTo: '2020-01-01T00:00:00.000Z' };
+  it('não conflita quando o fator de FCo escolhido existe e aplica-se à base', () => {
     expect(
       sheetFactorConflicts(
-        draftWith([item({ fc: '1,1', fcFromFactor: true })]),
-        [expired],
-      ),
-    ).toEqual([
-      {
-        row: 1,
-        field: 'FC',
-        message: 'O fator de FC do item 1 não está mais aprovado ou vigente. Use "Informar manualmente" ou ajuste o fator.',
-      },
-    ]);
-  });
-
-  it('não conflita quando a herança FC tem fator elegível', () => {
-    expect(
-      sheetFactorConflicts(
-        draftWith([item({ fc: '1,1', fcFromFactor: true })]),
-        [approvedFc()],
+        draftWith([
+          item({
+            base: 'PC',
+            fc: '1,1',
+            fco: '0,8',
+            fcoFactorId: 'f2',
+          }),
+        ]),
+        [factor('f2')],
       ),
     ).toEqual([]);
   });
 
-  it('não conflita com herança FC e FCo ambas elegíveis', () => {
+  it('conflita quando o fator de FCo escolhido não existe mais no catálogo', () => {
     expect(
       sheetFactorConflicts(
-        draftWith([item({ fc: '1,1', fco: '0,8', fcFromFactor: true, fcoFromFactor: true })]),
-        [approvedFc(), approvedFco()],
-      ),
-    ).toEqual([]);
-  });
-
-  it('não conflita FCo manual em base PL (FCo só herda em PC)', () => {
-    expect(
-      sheetFactorConflicts(
-        draftWith([item({ base: 'PL', fco: '0,8' })]),
-        [approvedFco()],
-      ),
-    ).toEqual([]);
-  });
-
-  it('não conflita FC manual em base PB', () => {
-    expect(
-      sheetFactorConflicts(
-        draftWith([item({ base: 'PB', fc: '1,1' })]),
-        [approvedFc()],
-      ),
-    ).toEqual([]);
-  });
-
-  it('não conflita em subreceita com fc manual', () => {
-    expect(
-      sheetFactorConflicts(
-        draftWith([item({
-          kind: 'SUBRECIPE', ingredientId: null, subrecipeRevisionId: 'r1', fc: '1,1',
-        })]),
-        [approvedFc()],
-      ),
-    ).toEqual([]);
-  });
-
-  it('conflita com flag de herança órfã após troca de base para PB', () => {
-    expect(
-      sheetFactorConflicts(
-        draftWith([item({ base: 'PB', fc: '1,1', fcFromFactor: true })]),
-        [approvedFc()],
+        draftWith([item({ fco: '0,8', fcoFactorId: 'f2' })]),
+        [],
       ),
     ).toEqual([
       {
         row: 1,
-        field: 'FC',
-        message: 'O valor herdado de FC do item 1 não se aplica à base PB. Use "Informar manualmente".',
+        field: 'FCo',
+        message:
+          'O fator de FCo do item 1 não está mais disponível. Escolha outro fator ou use "Informar manualmente".',
       },
     ]);
+  });
+
+  it('conflita quando o fator de FCo não se aplica à base PL', () => {
+    expect(
+      sheetFactorConflicts(
+        draftWith([item({ base: 'PL', fco: '0,8', fcoFactorId: 'f2' })]),
+        [factor('f2')],
+      ),
+    ).toEqual([
+      {
+        row: 1,
+        field: 'FCo',
+        message:
+          'O fator de FCo do item 1 não se aplica à base PL. Use "Informar manualmente".',
+      },
+    ]);
+  });
+
+  it('ignora subreceitas', () => {
+    expect(
+      sheetFactorConflicts(
+        draftWith([
+          item({
+            kind: 'SUBRECIPE',
+            ingredientId: null,
+            subrecipeRevisionId: 'r1',
+            fc: '1,1',
+            fcoFactorId: 'f1',
+          }),
+        ]),
+        [],
+      ),
+    ).toEqual([]);
   });
 });

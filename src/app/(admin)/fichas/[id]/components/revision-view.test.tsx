@@ -86,28 +86,17 @@ const revision: TechnicalSheetRevision = {
 };
 
 describe('RevisionView', () => {
-  it('mostra a origem dos fatores e o link para os fatores do insumo', () => {
+  it('mostra a origem dos fatores na formulação', () => {
     render(<RevisionView revision={revision} totals={null} revisions={[revision]} />);
 
     expect(screen.getByText('Origem')).toBeInTheDocument();
-    expect(screen.getByText('Fator homologado')).toBeInTheDocument();
+    expect(screen.getByText('Fator do catálogo')).toBeInTheDocument();
     expect(screen.getByText('Manual')).toBeInTheDocument();
     expect(screen.getByText('Misto')).toBeInTheDocument();
 
     expect(screen.getByText('1,5')).toBeInTheDocument();
     expect(screen.getByText('1,2')).toBeInTheDocument();
-
-    const links = screen.getAllByRole('link', {
-      name: 'Fatores do insumo (abre em nova aba)',
-    });
-    expect(links).toHaveLength(3);
-    links.forEach((link) => {
-      expect(link.getAttribute('href')).toContain(
-        '/rendimento?ingrediente=ing-1',
-      );
-      expect(link).toHaveAttribute('target', '_blank');
-      expect(link).toHaveAttribute('rel', 'noreferrer');
-    });
+    expect(screen.queryByText('Fatores do insumo')).not.toBeInTheDocument();
   });
 
   it('explica o congelamento dos fatores na aba Rendimento', async () => {

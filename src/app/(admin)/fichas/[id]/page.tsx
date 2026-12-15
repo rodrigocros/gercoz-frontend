@@ -12,14 +12,13 @@ import {
   useTechnicalSheet,
 } from '@/hooks/use-technical-sheets';
 import { useRevisionTotals } from '@/hooks/use-sheet-totals';
-import { revisionStatusLabel, revisionStatusVariant } from '@/lib/sheet-status';
 import { extractApiError } from '@/lib/api-error';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import ApproveDialog from './components/approve-dialog';
 import NewRevisionDialog from './components/new-revision-dialog';
 import RevisionView from './components/revision-view';
+import SheetHeader from '../components/sheet-header';
 
 export default function FichaDetalhePage() {
   const { id } = useParams<{ id: string }>();
@@ -131,28 +130,14 @@ export default function FichaDetalhePage() {
 
   return (
     <div className="p-6">
-      <header className="mb-4 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold">{sheet.code}</h1>
-          <Badge variant={sheet.isActive ? 'default' : 'outline'}>
-            {sheet.isActive ? 'Ativa' : 'Inativa'}
-          </Badge>
-          {current ? (
-            <Badge
-              variant={revisionStatusVariant(
-                current.status,
-                current.supersededAt,
-              )}
-            >
-              {revisionStatusLabel(current.status, current.supersededAt)}
-            </Badge>
-          ) : null}
-        </div>
-        <p className="text-lg">{sheet.name}</p>
-        <p className="text-sm text-muted-foreground">
-          Setor: {sheet.sector ?? '—'}
-        </p>
-      </header>
+      <SheetHeader
+        code={sheet.code}
+        name={sheet.name}
+        sector={sheet.sector}
+        isActive={sheet.isActive}
+        status={current?.status}
+        supersededAt={current?.supersededAt}
+      />
 
       {actionError ? (
         <p role="alert" className="mb-3 text-sm text-destructive">

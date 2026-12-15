@@ -1,16 +1,20 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import DraftEditor from './draft-editor';
-import { useTechnicalSheetRevision, useUpdateRevision } from '@/hooks/use-technical-sheets';
+import {
+  useTechnicalSheet,
+  useTechnicalSheetRevision,
+  useUpdateRevision,
+} from '@/hooks/use-technical-sheets';
 import { useSheetTotals } from '@/hooks/use-sheet-totals';
 import { useIngredients } from '@/hooks/use-ingredients';
-import { useYieldFactors } from '@/hooks/use-yields';
+import { useCatalogFactors } from '@/hooks/use-yields';
 import { useRouter } from 'next/navigation';
-import type { YieldFactor } from '@/types/yields';
+import type { YieldCatalogFactor } from '@/types/yields';
 
 jest.mock('@/hooks/use-technical-sheets');
 jest.mock('@/hooks/use-sheet-totals');
 jest.mock('@/hooks/use-ingredients');
-jest.mock('@/hooks/use-yields', () => ({ useYieldFactors: jest.fn() }));
+jest.mock('@/hooks/use-yields', () => ({ useCatalogFactors: jest.fn() }));
 jest.mock('next/navigation', () => ({ useRouter: jest.fn() }));
 
 const mockReplace = jest.fn();
@@ -31,26 +35,63 @@ const totals = {
   costPerPortion: 3, purchaseNeeds: [], missingPrices: [],
 };
 
-const approvedFc: YieldFactor = {
-  id: 'f1', restaurantId: 'r1', ingredientId: 'ing-1', kind: 'FC',
-  value: 1.1, cut: null, method: null, equipment: null, weighingPoint: null,
-  source: null, sourceRef: null, notes: null, sampleSize: null,
-  validFrom: null, validTo: null, status: 'APPROVED',
-  createdBy: 'u1', approvedBy: 'u1', approvedAt: '2026-01-01T00:00:00.000Z',
-  createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+const approvedFc: YieldCatalogFactor = {
+  id: 'f1',
+  category: { id: 'cat-1', name: 'Aves' },
+  food: { id: 'food-1', name: 'Frango inteiro' },
+  descricaoOriginal: 'Frango inteiro',
+  method: { id: 'met-1', name: 'Assado' },
+  metodoOriginal: 'Assado',
+  presentation: { id: 'pres-1', name: 'Conforme estudo' },
+  factorType: { id: 'type-1', name: 'FCy publicado (PC/PL)' },
+  fator: 1.1,
+  rendimentoPercentual: 110,
+  fatorComResiduos: null,
+  sampleSize: null,
+  incerteza: null,
+  minFactor: null,
+  maxFactor: null,
+  tempCentroEstudoC: null,
+  denominator: { id: 'den-1', name: 'Peso cru limpo' },
+  numerator: { id: 'num-1', name: 'Peso após cocção' },
+  source: { id: 'src-1', name: 'Pereira (2017), UFCG', url: null },
+  localizador: null,
+  status: { id: 'st-1', name: 'Referência bibliográfica; validar' },
+  observacao: null,
+  isManual: false,
+  createdAt: '2026-12-15T00:00:00.000Z',
 };
 
 beforeEach(() => {
   jest.clearAllMocks();
   (useRouter as jest.Mock).mockReturnValue({ replace: mockReplace, push: jest.fn() });
+  (useTechnicalSheet as jest.Mock).mockReturnValue({
+    data: {
+      id: 's1',
+      code: 'PROT-001',
+      name: 'Peito de frango desfiado',
+      sector: 'Cozinha',
+      isActive: true,
+    },
+  });
   (useTechnicalSheetRevision as jest.Mock).mockReturnValue({ data: draftRevision, isLoading: false });
   (useUpdateRevision as jest.Mock).mockReturnValue({ mutateAsync: mockSave, isPending: false });
   (useSheetTotals as jest.Mock).mockReturnValue({ totals, isCalculating: false, error: null });
   (useIngredients as jest.Mock).mockReturnValue({ data: [{ id: 'ing-1', name: 'Frango inteiro', unit: 'KG', isActive: true }] });
-  (useYieldFactors as jest.Mock).mockReturnValue({ data: [], isLoading: false, error: null });
+  (useCatalogFactors as jest.Mock).mockReturnValue({ data: [], isLoading: false, error: null });
 });
 
 describe('DraftEditor', () => {
+  it('mantém o cabeçalho da ficha técnica no editor de rascunho', () => {
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    expect(screen.getByRole('heading', { name: 'PROT-001' })).toBeInTheDocument();
+    expect(screen.getByText('Peito de frango desfiado')).toBeInTheDocument();
+    expect(screen.getByText('Setor: Cozinha')).toBeInTheDocument();
+    expect(screen.getByText('Ativa')).toBeInTheDocument();
+    expect(screen.getByText('Revisão 2')).toBeInTheDocument();
+    expect(screen.getByText('Rascunho')).toBeInTheDocument();
+  });
+
   it('mostra totais do servidor no rodapé', () => {
     render(<DraftEditor sheetId="s1" revisionId="r1" />);
     expect(screen.getByText('R$ 72,00')).toBeInTheDocument();
@@ -128,63 +169,64 @@ describe('DraftEditor', () => {
   });
 
   it('desabilita o salvamento e avisa enquanto carrega os fatores', () => {
-    (useYieldFactors as jest.Mock).mockReturnValue({ data: undefined, isLoading: true, error: null });
+    (useCatalogFactors as jest.Mock).mockReturnValue({ data: undefined, isLoading: true, error: null });
     render(<DraftEditor sheetId="s1" revisionId="r1" />);
     expect(screen.getByText('Carregando fatores…')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toBeDisabled();
   });
 
-  it('omite fc no payload de item que herda fator', async () => {
+  it('envia fcoFactorId, omite fco e mantém fc manual no payload', async () => {
     (useTechnicalSheetRevision as jest.Mock).mockReturnValue({
       data: {
         ...draftRevision,
-        items: [{ ...draftRevision.items[0], factorId: 'f1', fcoFactorId: null }],
+        items: [{ ...draftRevision.items[0], factorId: 'f1', fcoFactorId: 'f1' }],
       },
       isLoading: false,
     });
-    (useYieldFactors as jest.Mock).mockReturnValue({ data: [approvedFc], isLoading: false, error: null });
+    (useCatalogFactors as jest.Mock).mockReturnValue({ data: [approvedFc], isLoading: false, error: null });
 
     render(<DraftEditor sheetId="s1" revisionId="r1" />);
     fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
     await waitFor(() => expect(mockSave).toHaveBeenCalled());
 
-    expect(mockSave.mock.calls[0][0].items[0].fc).toBeUndefined();
-    expect(mockSave.mock.calls[0][0].items[0].fco).toBe(0.72);
+    expect(mockSave.mock.calls[0][0].items[0].factorId).toBeUndefined();
+    expect(mockSave.mock.calls[0][0].items[0].fc).toBe(1.1);
+    expect(mockSave.mock.calls[0][0].items[0].fcoFactorId).toBe('f1');
+    expect(mockSave.mock.calls[0][0].items[0].fco).toBeUndefined();
   });
 
-  it('bloqueia salvamento quando há fator homologado e valor manual concorrente', () => {
+  it('bloqueia salvamento quando o fator de FCo não está mais no catálogo', () => {
     (useTechnicalSheetRevision as jest.Mock).mockReturnValue({
       data: {
         ...draftRevision,
-        items: [{ ...draftRevision.items[0], fc: 1.2, factorId: null }],
+        items: [{ ...draftRevision.items[0], fcoFactorId: 'f1' }],
       },
       isLoading: false,
     });
-    (useYieldFactors as jest.Mock).mockReturnValue({ data: [approvedFc], isLoading: false, error: null });
+    (useCatalogFactors as jest.Mock).mockReturnValue({ data: [], isLoading: false, error: null });
 
     render(<DraftEditor sheetId="s1" revisionId="r1" />);
     expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent('Há fator de FC homologado para o item 1');
+    expect(screen.getByRole('alert')).toHaveTextContent('não está mais disponível');
   });
 
-  it('bloqueia salvamento quando o fator herdado não está mais vigente', () => {
+  it('bloqueia salvamento quando o fator de FCo não se aplica à base', () => {
     (useTechnicalSheetRevision as jest.Mock).mockReturnValue({
       data: {
         ...draftRevision,
-        items: [{ ...draftRevision.items[0], factorId: 'f1', fcoFactorId: null }],
+        items: [{ ...draftRevision.items[0], base: 'PB', fcoFactorId: 'f1' }],
       },
       isLoading: false,
     });
-    const expired = { ...approvedFc, validTo: '2020-01-01T00:00:00.000Z' };
-    (useYieldFactors as jest.Mock).mockReturnValue({ data: [expired], isLoading: false, error: null });
+    (useCatalogFactors as jest.Mock).mockReturnValue({ data: [approvedFc], isLoading: false, error: null });
 
     render(<DraftEditor sheetId="s1" revisionId="r1" />);
     expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent('não está mais aprovado ou vigente');
+    expect(screen.getByRole('alert')).toHaveTextContent('não se aplica à base PB');
   });
 
   it('salva normalmente sem conflitos de fator', async () => {
-    (useYieldFactors as jest.Mock).mockReturnValue({ data: [], isLoading: false, error: null });
+    (useCatalogFactors as jest.Mock).mockReturnValue({ data: [], isLoading: false, error: null });
 
     render(<DraftEditor sheetId="s1" revisionId="r1" />);
     fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
@@ -193,10 +235,10 @@ describe('DraftEditor', () => {
   });
 
   it('bloqueia salvamento quando falha ao carregar fatores', () => {
-    (useYieldFactors as jest.Mock).mockReturnValue({ data: undefined, isLoading: false, error: new Error('falha') });
+    (useCatalogFactors as jest.Mock).mockReturnValue({ data: undefined, isLoading: false, error: new Error('falha') });
 
     render(<DraftEditor sheetId="s1" revisionId="r1" />);
     expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível carregar os fatores aprovados.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível carregar os fatores.');
   });
 });

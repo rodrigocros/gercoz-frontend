@@ -82,6 +82,10 @@ export default function PurchaseForm({ ingredient, onSuccess }: Props) {
         <Label htmlFor="supplier">Fornecedor</Label>
         <Select
           value={watch('supplierId') || null}
+          items={suppliers.map((s) => ({
+            value: s.id,
+            label: s.isActive ? s.name : `${s.name} (inativo)`,
+          }))}
           onValueChange={(v) =>
             setValue('supplierId', (v as string) ?? '', { shouldValidate: true })
           }

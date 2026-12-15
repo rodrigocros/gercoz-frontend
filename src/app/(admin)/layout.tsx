@@ -1,15 +1,10 @@
-import Link from 'next/link';
+import AdminBackLink from '@/components/admin-back-link';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <div className="h-10 border-b bg-white flex items-center px-4">
-        <Link
-          href="/modulos"
-          className="text-sm text-gray-500 flex items-center gap-1 hover:text-gray-800 transition-colors"
-        >
-          ← Módulos
-        </Link>
+      <div className="flex h-10 items-center border-b bg-white px-4">
+        <AdminBackLink />
       </div>
       {children}
     </>

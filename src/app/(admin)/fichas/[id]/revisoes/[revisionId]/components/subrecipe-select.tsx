@@ -65,28 +65,25 @@ export function SubrecipeSelect({
 
   return (
     <div className="space-y-3">
-      <div className="space-y-1.5">
-        <span className="text-sm font-medium">Subreceita</span>
-        <Select
-          value={sheetId}
-          items={sheetItems}
-          onValueChange={handleSheetChange}
+      <Select
+        value={sheetId}
+        items={sheetItems}
+        onValueChange={handleSheetChange}
+      >
+        <SelectTrigger
+          aria-label="Ficha da subreceita"
+          className="h-11 w-full"
         >
-          <SelectTrigger
-            aria-label="Ficha da subreceita"
-            className="h-11 w-full"
-          >
-            <SelectValue placeholder="Selecione a ficha" />
-          </SelectTrigger>
-          <SelectContent>
-            {activeSheets.map((sheet) => (
-              <SelectItem key={sheet.id} value={sheet.id}>
-                {`${sheet.code} — ${sheet.name}`}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+          <SelectValue placeholder="Selecione a ficha" />
+        </SelectTrigger>
+        <SelectContent>
+          {activeSheets.map((sheet) => (
+            <SelectItem key={sheet.id} value={sheet.id}>
+              {`${sheet.code} — ${sheet.name}`}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
       {hasChosenSheet && revisionsLoaded && !hasApprovedRevision ? (
         <p className="text-sm text-muted-foreground">Nenhuma revisão aprovada</p>

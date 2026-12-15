@@ -73,6 +73,7 @@ export default function IngredientForm({ ingredient, onSuccess }: Props) {
         <Label htmlFor="unit">Unidade</Label>
         <Select
           value={watch('unit')}
+          items={['G', 'KG', 'ML', 'L', 'UN'].map((unit) => ({ value: unit, label: unit }))}
           onValueChange={(v) => setValue('unit', v as FormData['unit'])}
           disabled={!!ingredient?.purchaseCount}
         >

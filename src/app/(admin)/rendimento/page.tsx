@@ -1,64 +1,28 @@
 'use client';
 
-import { Suspense, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '@/components/ui/tabs';
-import FactorsTab from './components/factors-tab';
-import TrialsTab from './components/trials-tab';
-
-type RendimentoTab = 'fatores' | 'ensaios';
+import { Suspense } from 'react';
+import CatalogSection from './components/catalog-section';
 
 function RendimentoContent() {
-  const searchParams = useSearchParams();
-  const [tab, setTab] = useState<RendimentoTab>(() =>
-    searchParams.get('aba') === 'ensaios' ? 'ensaios' : 'fatores',
-  );
-  const [ingredientId, setIngredientId] = useState(
-    () => searchParams.get('ingrediente') ?? '',
-  );
-
   return (
-    <div className="p-6">
-      <div className="mb-4">
+    <div className="space-y-8 p-6">
+      <div>
         <h1 className="text-2xl font-bold">Rendimento</h1>
         <p className="text-sm text-gray-500">
-          Fatores de rendimento e ensaios AF-R07
+          Catálogo de referência e fatores cadastrados
         </p>
       </div>
 
-      <Tabs
-        value={tab}
-        onValueChange={(value) => setTab(value as RendimentoTab)}
-      >
-        <TabsList className="h-auto p-1">
-          <TabsTrigger value="fatores" className="h-11 px-4">
-            Fatores
-          </TabsTrigger>
-          <TabsTrigger value="ensaios" className="h-11 px-4">
-            Ensaios
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="fatores">
-          <FactorsTab
-            ingredientId={ingredientId}
-            onIngredientChange={setIngredientId}
-          />
-        </TabsContent>
-        <TabsContent value="ensaios">
-          <TrialsTab
-            ingredientId={ingredientId}
-            onIngredientChange={setIngredientId}
-            onFactorCreated={() => {
-              setTab('fatores');
-            }}
-          />
-        </TabsContent>
-      </Tabs>
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-lg font-semibold">Catálogo de fatores</h2>
+          <p className="text-sm text-gray-500">
+            Referências bibliográficas e fatores cadastrados disponíveis para
+            as fichas técnicas.
+          </p>
+        </div>
+        <CatalogSection />
+      </section>
     </div>
   );
 }

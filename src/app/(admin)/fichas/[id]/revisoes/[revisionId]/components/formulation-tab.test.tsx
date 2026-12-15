@@ -4,9 +4,13 @@ import FormulationTab from './formulation-tab';
 import type { DraftItem } from '@/lib/sheet-payload';
 import { emptyDraft } from '@/lib/sheet-payload';
 import { useIngredients } from '@/hooks/use-ingredients';
-import type { YieldFactor } from '@/types/yields';
+import type { YieldCatalogFactor } from '@/types/yields';
 
 jest.mock('@/hooks/use-ingredients');
+jest.mock('@/hooks/use-technical-sheets', () => ({
+  useTechnicalSheets: () => ({ data: [] }),
+  useTechnicalSheetRevisions: () => ({ data: [] }),
+}));
 
 const ingredientItem = (
   rowKey: string,
@@ -23,18 +27,48 @@ const ingredientItem = (
   unit: 'KG',
   fc: '',
   fco: '',
+  fcoFactorId: null,
   notes: '',
   ...overrides,
 });
 
-const approvedFc: YieldFactor = {
-  id: 'f1', restaurantId: 'r1', ingredientId: 'ing-1', kind: 'FC',
-  value: 1.1, cut: null, method: null, equipment: null, weighingPoint: null,
-  source: null, sourceRef: null, notes: null, sampleSize: null,
-  validFrom: null, validTo: null, status: 'APPROVED',
-  createdBy: 'u1', approvedBy: 'u1', approvedAt: '2026-01-01T00:00:00.000Z',
-  createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
-};
+const catalogFactor = (
+  id: string,
+  fator: number,
+  overrides: Partial<YieldCatalogFactor> = {},
+): YieldCatalogFactor => ({
+  id,
+  category: { id: 'cat-1', name: 'Aves' },
+  food: { id: 'food-1', name: 'Coxa de frango' },
+  descricaoOriginal: 'Coxa de frango assada',
+  method: { id: 'met-1', name: 'Assada' },
+  metodoOriginal: 'Assada',
+  presentation: { id: 'pres-1', name: 'Conforme estudo' },
+  factorType: { id: 'type-1', name: 'FCy publicado (PC/PL)' },
+  fator,
+  rendimentoPercentual: fator * 100,
+  fatorComResiduos: null,
+  sampleSize: null,
+  incerteza: null,
+  minFactor: null,
+  maxFactor: null,
+  tempCentroEstudoC: null,
+  denominator: { id: 'den-1', name: 'Peso cru limpo' },
+  numerator: { id: 'num-1', name: 'Peso após cocção' },
+  source: { id: 'src-1', name: 'Pereira (2017), UFCG', url: null },
+  localizador: null,
+  status: { id: 'st-1', name: 'Referência bibliográfica; validar' },
+  observacao: null,
+  isManual: false,
+  createdAt: '2026-12-15T00:00:00.000Z',
+  ...overrides,
+});
+
+const approvedFc = catalogFactor('UFCG-128', 1.1);
+const approvedFco = catalogFactor('UFCG-129', 0.8, {
+  food: { id: 'food-2', name: 'Peito de frango' },
+  descricaoOriginal: 'Peito de frango assado',
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -102,86 +136,236 @@ describe('FormulationTab', () => {
     expect(next.items[0].quantity).toBe('2');
   });
 
-  it('mostra campo FC herdado readOnly quando há fator elegível', () => {
-    render(
-      <FormulationTab
-        draft={{ ...emptyDraft(), items: [ingredientItem('row-a', '1')] }}
-        onChange={jest.fn()}
-        factors={[approvedFc]}
-      />,
-    );
-
-    expect((screen.getByLabelText('FC 1') as HTMLInputElement).readOnly).toBe(true);
-    expect(screen.getByText('Herdado do fator homologado')).toBeInTheDocument();
-  });
-
-  it('avisa fator homologado e limpa o manual ao usar fator herdado', () => {
+  it('não oferece seletor para FC e mantém o fator de correção manual', () => {
     const onChange = jest.fn();
     render(
       <FormulationTab
-        draft={{ ...emptyDraft(), items: [ingredientItem('row-a', '1', { fc: '1,2' })] }}
+        draft={{ ...emptyDraft(), items: [ingredientItem('row-a', '1')] }}
         onChange={onChange}
-        factors={[approvedFc]}
+        factors={[approvedFc, approvedFco]}
       />,
     );
 
-    expect(screen.getByText('Há fator homologado para este insumo')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Usar fator herdado' }));
-    expect(onChange.mock.calls[0][0].items[0].fc).toBe('');
+    expect(
+      screen.queryByRole('button', { name: 'Escolher fator FC 1' }),
+    ).not.toBeInTheDocument();
+    const field = screen.getByLabelText('FC 1') as HTMLInputElement;
+    expect(field.readOnly).toBe(false);
+    fireEvent.change(field, { target: { value: '1,2' } });
+    expect(onChange.mock.calls[0][0].items[0].fc).toBe('1,2');
+    expect(
+      screen.getByRole('button', { name: 'Escolher fator FCo 1' }),
+    ).toBeInTheDocument();
   });
 
-  it('reseta fcoFromFactor ao trocar a base para PL, preservando o texto', async () => {
+  it('permite escolher um fator do catálogo para FCo pelo seletor pesquisável', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    render(
+      <FormulationTab
+        draft={{ ...emptyDraft(), items: [ingredientItem('row-a', '1')] }}
+        onChange={onChange}
+        factors={[approvedFc, approvedFco]}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Escolher fator FCo 1' }));
+    expect(
+      screen.getByRole('heading', { name: 'Escolher fator de FCo — item 1' }),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Buscar fator'), 'peito');
+    const option = screen.getByRole('button', { name: /Peito de frango/ });
+    expect(option).toBeInTheDocument();
+    expect(screen.queryByText(/Coxa de frango/)).not.toBeInTheDocument();
+
+    await user.click(option);
+
+    const nextItem = onChange.mock.calls[0][0].items[0];
+    expect(nextItem.fcoFactorId).toBe('UFCG-129');
+    expect(nextItem.fco).toBe('0,8');
+  });
+
+  it('mostra fator de FCo escolhido como somente leitura e permite voltar ao manual', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();
     render(
       <FormulationTab
         draft={{
           ...emptyDraft(),
-          items: [ingredientItem('row-a', '1', {
-            fc: '1,1', fco: '0,8', fcFromFactor: true, fcoFromFactor: true,
-          })],
+          items: [
+            ingredientItem('row-a', '1', {
+              fco: '0,8',
+              fcoFactorId: 'UFCG-129',
+            }),
+          ],
         }}
+        onChange={onChange}
+        factors={[approvedFco]}
+      />,
+    );
+
+    const field = screen.getByLabelText('FCo 1') as HTMLInputElement;
+    expect(field.readOnly).toBe(true);
+    expect(field.value).toBe('0,8');
+    expect(
+      screen.getByText('Fator: Peito de frango — Assada (UFCG-129)'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Trocar fator FCo 1' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('FC 1')).not.toHaveAttribute('readonly');
+
+    await user.click(
+      screen.getByRole('button', { name: 'Informar manualmente FCo 1' }),
+    );
+    const nextItem = onChange.mock.calls[0][0].items[0];
+    expect(nextItem.fcoFactorId).toBeNull();
+    expect(nextItem.fco).toBe('0,8');
+  });
+
+  it('avisa quando o fator de FCo selecionado não está disponível e permite trocar', () => {
+    render(
+      <FormulationTab
+        draft={{
+          ...emptyDraft(),
+          items: [
+            ingredientItem('row-a', '1', {
+              fco: '0,8',
+              fcoFactorId: 'INEXISTENTE',
+            }),
+          ],
+        }}
+        onChange={jest.fn()}
+        factors={[approvedFco]}
+      />,
+    );
+
+    expect(
+      screen.getByText('Fator selecionado não está mais disponível.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Trocar fator FCo 1' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Informar manualmente FCo 1' }),
+    ).toBeInTheDocument();
+  });
+
+  it('avisa quando o fator de FCo não se aplica à base PL', () => {
+    render(
+      <FormulationTab
+        draft={{
+          ...emptyDraft(),
+          items: [
+            ingredientItem('row-a', '1', {
+              base: 'PL',
+              fco: '0,8',
+              fcoFactorId: 'UFCG-129',
+            }),
+          ],
+        }}
+        onChange={jest.fn()}
+        factors={[approvedFco]}
+      />,
+    );
+
+    expect(
+      screen.getByText('O fator de FCo não se aplica à base PL.'),
+    ).toBeInTheDocument();
+  });
+
+  it('mostra um único rótulo de subreceita no item', () => {
+    render(
+      <FormulationTab
+        draft={{
+          ...emptyDraft(),
+          items: [
+            {
+              ...ingredientItem('row-a', '1'),
+              kind: 'SUBRECIPE',
+              ingredientId: null,
+              subrecipeRevisionId: 'rev-1',
+            },
+          ],
+        }}
+        onChange={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Subreceita 1')).toBeInTheDocument();
+    const exactLabels = screen.getAllByText('Subreceita');
+    expect(exactLabels).toHaveLength(1);
+    expect(
+      exactLabels[0].closest('[role="combobox"]'),
+    ).toHaveAttribute('aria-label', 'Tipo 1');
+  });
+
+  it('em base PB mantém FC manual e não oferece seletor de FCo', () => {
+    render(
+      <FormulationTab
+        draft={{
+          ...emptyDraft(),
+          items: [ingredientItem('row-a', '1', { base: 'PB' })],
+        }}
+        onChange={jest.fn()}
+        factors={[approvedFc, approvedFco]}
+      />,
+    );
+
+    expect(screen.getByText('FCo só se aplica na base PC')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Escolher fator FC 1' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Escolher fator FCo 1' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText('FC 1')).not.toHaveAttribute('readonly');
+  });
+
+  it('mostra o rótulo do tipo e não o valor interno ao escolher item', async () => {
+    const user = userEvent.setup();
+    let current = {
+      ...emptyDraft(),
+      items: [ingredientItem('row-a', '1')],
+    };
+    const onChange = jest.fn((next: typeof current) => {
+      current = next;
+    });
+    const { rerender } = render(
+      <FormulationTab draft={current} onChange={onChange} />,
+    );
+    expect(screen.getByRole('combobox', { name: 'Tipo 1' })).toHaveTextContent(
+      'Insumo',
+    );
+
+    await user.click(screen.getByRole('combobox', { name: 'Tipo 1' }));
+    await user.click(
+      await screen.findByRole('option', { name: 'Subreceita' }),
+    );
+    rerender(<FormulationTab draft={current} onChange={onChange} />);
+
+    const trigger = screen.getByRole('combobox', { name: 'Tipo 1' });
+    expect(trigger).toHaveTextContent('Subreceita');
+    expect(trigger).not.toHaveTextContent('SUBRECIPE');
+    expect(screen.getByRole('combobox', { name: 'Base 1' })).toHaveTextContent(
+      'PC — peso cozido',
+    );
+  });
+
+  it('mantém o campo manual editável quando nenhum fator foi escolhido', () => {
+    const onChange = jest.fn();
+    render(
+      <FormulationTab
+        draft={{ ...emptyDraft(), items: [ingredientItem('row-a', '1')] }}
         onChange={onChange}
         factors={[approvedFc]}
       />,
     );
 
-    await user.click(screen.getByRole('combobox', { name: 'Base 1' }));
-    await user.click(
-      await screen.findByRole('option', { name: 'PL — peso líquido' }),
-    );
-
-    const next = onChange.mock.calls[0][0].items[0];
-    expect(next.fcoFromFactor).toBe(false);
-    expect(next.fco).toBe('0,8');
-    expect(next.fcFromFactor).toBe(true);
-  });
-
-  it('mostra link para fatores do insumo', () => {
-    render(
-      <FormulationTab
-        draft={{ ...emptyDraft(), items: [ingredientItem('row-a', '1')] }}
-        onChange={jest.fn()}
-        factors={[approvedFc]}
-      />,
-    );
-
-    const link = screen.getByRole('link', {
-      name: 'Fatores do insumo (abre em nova aba)',
-    });
-    expect(link).toHaveAttribute('href', '/rendimento?ingrediente=ing-1');
-    expect(link).toHaveAttribute('target', '_blank');
-  });
-
-  it('mostra que PB não herda fator', () => {
-    render(
-      <FormulationTab
-        draft={{ ...emptyDraft(), items: [ingredientItem('row-a', '1', { base: 'PB' })] }}
-        onChange={jest.fn()}
-        factors={[approvedFc]}
-      />,
-    );
-
-    expect(screen.getByText('PB não herda fator')).toBeInTheDocument();
+    const field = screen.getByLabelText('FC 1') as HTMLInputElement;
+    expect(field.readOnly).toBe(false);
+    fireEvent.change(field, { target: { value: '1,2' } });
+    expect(onChange.mock.calls[0][0].items[0].fc).toBe('1,2');
   });
 });

@@ -15,7 +15,9 @@ import { extractApiError } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
 import CopySourceNote from './components/copy-source-note';
+import SheetHeader from '../components/sheet-header';
 
 const latestApprovedRevision = (
   revisions: TechnicalSheetRevision[] | undefined,
@@ -102,7 +104,14 @@ function NovaFichaForm() {
 
   return (
     <div className="p-6">
-      <h1 className="mb-4 text-2xl font-bold">Nova ficha</h1>
+      <SheetHeader
+        code={code.trim() || 'Nova ficha'}
+        name={name.trim() || 'Ficha técnica'}
+        sector={sector.trim() || null}
+        badge={
+          <Badge variant="outline">Cadastro</Badge>
+        }
+      />
 
       {sourceSheet && approvedRevision ? (
         <CopySourceNote
