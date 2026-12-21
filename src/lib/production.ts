@@ -1,6 +1,10 @@
 import { dateTimeLocalToIso } from '@/lib/datetime';
 import { parseDecimal } from '@/lib/number';
-import type { LeftoverPolicy } from '@/types/technical-sheet';
+import type {
+  LeftoverPolicy,
+  SheetTotals,
+  Unit,
+} from '@/types/technical-sheet';
 import type {
   CloseProductionOrderInput,
   CloseValues,
@@ -94,6 +98,53 @@ export const allowedActions = (
   }
 };
 
+const UNIT_FACTOR: Record<Unit, { dimension: 'MASS' | 'VOLUME' | 'COUNT'; factor: number }> = {
+  G: { dimension: 'MASS', factor: 1 },
+  KG: { dimension: 'MASS', factor: 1000 },
+  ML: { dimension: 'VOLUME', factor: 1 },
+  L: { dimension: 'VOLUME', factor: 1000 },
+  UN: { dimension: 'COUNT', factor: 1 },
+};
+
+export const convertQuantity = (
+  quantity: number,
+  from: Unit,
+  to: Unit,
+): number => {
+  const source = UNIT_FACTOR[from];
+  const target = UNIT_FACTOR[to];
+  if (source.dimension !== target.dimension) {
+    throw new Error(`Não é possível converter ${from} em ${to}`);
+  }
+  return (quantity * source.factor) / target.factor;
+};
+
+/**
+ * Sobra calculada no fechamento: peso real − (porções reais × porção padrão),
+ * convertida para a unidade de rendimento. Negativa é erro.
+ */
+export const calculatedLeftover = (
+  weight: number,
+  portions: number,
+  standardPortion: number,
+  portionUnit: Unit,
+  yieldUnit: Unit,
+): number => {
+  if (!(standardPortion > 0)) {
+    throw new Error('Porção padrão da revisão deve ser maior que zero');
+  }
+  const portionedWeight = convertQuantity(
+    portions * standardPortion,
+    portionUnit,
+    yieldUnit,
+  );
+  const raw = weight - portionedWeight;
+  if (raw < -1e-9) {
+    throw new Error('Sobra não pode ser negativa');
+  }
+  return Math.abs(raw) < 1e-9 ? 0 : raw;
+};
+
 const pad = (n: number): string => String(n).padStart(2, '0');
 
 export const suggestedLotCode = (now: Date): string =>
@@ -158,32 +209,110 @@ export const buildCreateInput = (
   return input;
 };
 
-export const buildPlanningInput = (
-  detail: Pick<ProductionOrderDetail, 'version'>,
-  values: PlanningValues,
-): UpdateProductionOrderInput => {
-  const input: UpdateProductionOrderInput = { version: detail.version };
+export type PlanningErrors = Partial<
+  Record<
+    | 'general'
+    | 'plannedPortions'
+    | 'plannedWeight'
+    | 'packagingCost'
+    | 'otherCosts'
+    | 'batches'
+    | 'startAt',
+    string
+  >
+>;
 
-  if (values.plannedPortions.trim()) {
-    const portions = Number(values.plannedPortions.trim());
-    if (Number.isInteger(portions)) {
-      input.plannedPortions = portions;
+export const validatePlanning = (
+  values: PlanningValues,
+): PlanningErrors => {
+  const errors: PlanningErrors = {};
+
+  if (values.targetMode === 'portions') {
+    const trimmed = values.plannedPortions.trim();
+    const portions = Number(trimmed);
+    if (!trimmed || !Number.isInteger(portions) || portions <= 0) {
+      errors.plannedPortions = 'Informe as porções (inteiro maior que zero)';
+    }
+  } else {
+    const weight = parseDecimal(values.plannedWeight);
+    if (values.plannedWeight.trim() === '' || weight === undefined || weight <= 0) {
+      errors.plannedWeight = 'Informe o peso (maior que zero)';
     }
   }
 
-  const plannedWeight = parseDecimal(values.plannedWeight);
-  if (plannedWeight !== undefined) {
-    input.plannedWeight = plannedWeight;
+  const packaging = parseDecimal(values.packagingCost);
+  if (values.packagingCost.trim() && (packaging === undefined || packaging < 0)) {
+    errors.packagingCost = 'Valor deve ser maior ou igual a zero';
   }
 
-  const packagingCost = parseDecimal(values.packagingCost);
-  if (packagingCost !== undefined) {
-    input.packagingCost = packagingCost;
+  const other = parseDecimal(values.otherCosts);
+  if (values.otherCosts.trim() && (other === undefined || other < 0)) {
+    errors.otherCosts = 'Valor deve ser maior ou igual a zero';
   }
 
-  const otherCosts = parseDecimal(values.otherCosts);
-  if (otherCosts !== undefined) {
-    input.otherCosts = otherCosts;
+  if (values.batches.trim()) {
+    const batches = parseInteger(values.batches);
+    if (batches === undefined || batches <= 0) {
+      errors.batches = 'Bateladas devem ser um inteiro maior que zero';
+    }
+  }
+
+  return errors;
+};
+
+export const planningMetaInput = (
+  values: PlanningValues,
+): Pick<UpdateProductionOrderInput, 'plannedPortions' | 'plannedWeight'> => {
+  if (values.targetMode === 'portions') {
+    const portions = parseInteger(values.plannedPortions);
+    return portions !== undefined ? { plannedPortions: portions } : {};
+  }
+  const weight = parseDecimal(values.plannedWeight);
+  return weight !== undefined ? { plannedWeight: weight } : {};
+};
+
+/** Verifica o par peso/porções contra a porção padrão da revisão. */
+export const planningMetaConsistent = (
+  weight: number,
+  portions: number,
+  standardPortion: number,
+  portionUnit: Unit,
+  yieldUnit: Unit,
+): boolean => {
+  if (!(standardPortion > 0)) return false;
+  try {
+    const portioned = convertQuantity(
+      portions * standardPortion,
+      portionUnit,
+      yieldUnit,
+    );
+    return Math.abs(weight - portioned) <= 1e-6;
+  } catch {
+    return false;
+  }
+};
+
+export const buildPlanningInput = (
+  detail: Pick<ProductionOrderDetail, 'version'>,
+  values: PlanningValues,
+  options: { includeCosts?: boolean } = {},
+): UpdateProductionOrderInput => {
+  const { includeCosts = true } = options;
+  const input: UpdateProductionOrderInput = {
+    version: detail.version,
+    ...planningMetaInput(values),
+  };
+
+  if (includeCosts) {
+    const packagingCost = parseDecimal(values.packagingCost);
+    if (packagingCost !== undefined) {
+      input.packagingCost = packagingCost;
+    }
+
+    const otherCosts = parseDecimal(values.otherCosts);
+    if (otherCosts !== undefined) {
+      input.otherCosts = otherCosts;
+    }
   }
 
   if (values.equipment.trim()) input.equipment = values.equipment.trim();
@@ -228,9 +357,8 @@ export const leftoverPolicyLabel = (policy: LeftoverPolicy): string => {
     case 'ALL_TO_PORTIONS':
       return 'Tudo em porções';
     case 'LEFTOVER_SEPARATE':
-      return 'Sobra separada';
     case 'DISCOUNT_FROM_COST':
-      return 'Descontar do custo';
+      return 'Sobra separada';
   }
 };
 
@@ -334,14 +462,23 @@ export type CloseErrors = Partial<
     | 'actualWeight'
     | 'actualPortions'
     | 'rejectedPortions'
-    | 'leftoverWeight'
+    | 'leftover'
     | 'packagingCost'
     | 'otherCosts',
     string
   >
 >;
 
-export const validateClose = (values: CloseValues): CloseErrors => {
+export interface CloseRevisionContext {
+  standardPortion: number | null;
+  portionUnit: Unit;
+  yieldUnit: Unit;
+}
+
+export const validateClose = (
+  values: CloseValues,
+  revision?: CloseRevisionContext,
+): CloseErrors => {
   const errors: CloseErrors = {};
 
   const weightText = values.actualWeight.trim();
@@ -350,7 +487,11 @@ export const validateClose = (values: CloseValues): CloseErrors => {
   const portions = parseInteger(values.actualPortions);
 
   if (!weightText && !portionsText) {
-    errors.general = 'Informe o peso ou as porções reais';
+    errors.general = 'Informe peso e porções reais';
+  } else if (!weightText) {
+    errors.actualWeight = 'Informe o peso real';
+  } else if (!portionsText) {
+    errors.actualPortions = 'Informe as porções reais';
   }
 
   if (weightText && (weight === undefined || weight <= 0)) {
@@ -360,6 +501,31 @@ export const validateClose = (values: CloseValues): CloseErrors => {
   if (portionsText && (portions === undefined || portions < 0)) {
     errors.actualPortions =
       'Porções reais devem ser um inteiro maior ou igual a zero';
+  }
+
+  if (
+    revision &&
+    !errors.actualWeight &&
+    !errors.actualPortions &&
+    weight !== undefined &&
+    portions !== undefined
+  ) {
+    if (revision.standardPortion === null || !(revision.standardPortion > 0)) {
+      errors.leftover = 'Porção padrão da revisão deve ser maior que zero';
+    } else {
+      try {
+        calculatedLeftover(
+          weight,
+          portions,
+          revision.standardPortion,
+          revision.portionUnit,
+          revision.yieldUnit,
+        );
+      } catch (error) {
+        errors.leftover =
+          error instanceof Error ? error.message : 'Sobra inválida';
+      }
+    }
   }
 
   const rejectedText = values.rejectedPortions.trim();
@@ -375,11 +541,6 @@ export const validateClose = (values: CloseValues): CloseErrors => {
       errors.rejectedPortions =
         'Porções rejeitadas não podem exceder as realizadas';
     }
-  }
-
-  const leftover = parseDecimal(values.leftoverWeight);
-  if (values.leftoverWeight.trim() && (leftover === undefined || leftover < 0)) {
-    errors.leftoverWeight = 'Sobra deve ser maior ou igual a zero';
   }
 
   const packaging = parseDecimal(values.packagingCost);
@@ -409,9 +570,6 @@ export const buildCloseInput = (
   const rejected = parseInteger(values.rejectedPortions);
   if (rejected !== undefined) input.rejectedPortions = rejected;
 
-  const leftover = parseDecimal(values.leftoverWeight);
-  if (leftover !== undefined) input.leftoverWeight = leftover;
-
   if (values.leftoverDestination.trim()) {
     input.leftoverDestination = values.leftoverDestination.trim();
   }
@@ -427,11 +585,59 @@ export const buildCloseInput = (
   return input;
 };
 
+/**
+ * Ajusta a prévia do planejamento quando o usuário edita embalagem/outros
+ * custos na tela (override manual). A prévia do servidor usa os custos da
+ * revisão escalados; este ajuste é apenas de exibição.
+ */
+export const applyPlanningCostPreview = (
+  totals: SheetTotals,
+  values: PlanningValues,
+  leftoverPolicy: LeftoverPolicy,
+): SheetTotals => {
+  const packagingInput = parseDecimal(values.packagingCost);
+  const otherInput = parseDecimal(values.otherCosts);
+  const packagingCost = packagingInput ?? totals.packagingCost;
+  const otherCosts = otherInput ?? totals.otherCosts;
+  const inputsCost =
+    totals.costTotal - totals.packagingCost - totals.otherCosts;
+  const costTotal = inputsCost + packagingCost + otherCosts;
+  const costPerKgUseful =
+    totals.targetUseful > 0 ? costTotal / totals.targetUseful : null;
+  const leftoverValue =
+    totals.leftover !== null &&
+    totals.leftover > 0 &&
+    costPerKgUseful !== null
+      ? totals.leftover * costPerKgUseful
+      : 0;
+  const costAssignedToPortions =
+    leftoverPolicy === 'LEFTOVER_SEPARATE' ||
+    leftoverPolicy === 'DISCOUNT_FROM_COST'
+      ? costTotal - leftoverValue
+      : costTotal;
+  const costPerPortion =
+    totals.plannedPortions !== null && totals.plannedPortions > 0
+      ? costAssignedToPortions / totals.plannedPortions
+      : null;
+
+  return {
+    ...totals,
+    packagingCost,
+    otherCosts,
+    costTotal,
+    costPerKgUseful,
+    leftoverValue,
+    costAssignedToPortions,
+    costPerPortion,
+  };
+};
+
 export const validateCorrect = (
   values: CorrectValues,
+  revision?: CloseRevisionContext,
 ): CloseErrors & { batches?: string } => {
   const errors: CloseErrors & { batches?: string } = {
-    ...validateClose(values),
+    ...validateClose(values, revision),
   };
 
   const batches = parseInteger(values.batches);

@@ -1,10 +1,12 @@
 import {
   allowedActions, buildCloseInput, buildConsumptionInput,
   buildConsumptionUpdateInput, buildControlInput, buildCorrectInput,
-  buildCreateInput, buildPlanningInput, formatAttainment, formatDeviation,
-  isOutOfLimits, leftoverPolicyLabel, productionStatusLabel,
-  productionStatusVariant, suggestedLotCode, validateClose,
-  validateConsumption, validateControl, validateCorrect, validateNewLot,
+  buildCreateInput, buildPlanningInput, calculatedLeftover, convertQuantity,
+  formatAttainment, formatDeviation,
+  isOutOfLimits, leftoverPolicyLabel, planningMetaConsistent, planningMetaInput,
+  productionStatusLabel, productionStatusVariant, suggestedLotCode,
+  validateClose, validateConsumption, validateControl, validateCorrect,
+  validateNewLot, validatePlanning,
 } from './production';
 
 describe('rótulos e variantes', () => {
@@ -101,13 +103,27 @@ describe('buildPlanningInput', () => {
   it('inclui a versão e omite campos vazios', () => {
     expect(
       buildPlanningInput(detail, {
-        plannedPortions: '30', plannedWeight: '', packagingCost: '1,5',
-        otherCosts: '', equipment: '', program: '', gn: '', batches: '',
-        shift: 'Noite', team: '', startAt: '', notes: '',
+        targetMode: 'portions', plannedPortions: '30', plannedWeight: '',
+        packagingCost: '1,5', otherCosts: '', equipment: '', program: '',
+        gn: '', batches: '', shift: 'Noite', team: '', startAt: '', notes: '',
       }),
     ).toEqual({
       version: 3, plannedPortions: 30, packagingCost: 1.5, shift: 'Noite',
     });
+  });
+
+  it('omite custos não editados para o backend reescalar', () => {
+    expect(
+      buildPlanningInput(
+        detail,
+        {
+          targetMode: 'portions', plannedPortions: '30', plannedWeight: '',
+          packagingCost: '1,5', otherCosts: '2', equipment: '', program: '',
+          gn: '', batches: '', shift: '', team: '', startAt: '', notes: '',
+        },
+        { includeCosts: false },
+      ),
+    ).toEqual({ version: 3, plannedPortions: 30 });
   });
 });
 
@@ -149,7 +165,7 @@ describe('leftoverPolicyLabel', () => {
   it('traduz a política de sobra', () => {
     expect(leftoverPolicyLabel('ALL_TO_PORTIONS')).toBe('Tudo em porções');
     expect(leftoverPolicyLabel('LEFTOVER_SEPARATE')).toBe('Sobra separada');
-    expect(leftoverPolicyLabel('DISCOUNT_FROM_COST')).toBe('Descontar do custo');
+    expect(leftoverPolicyLabel('DISCOUNT_FROM_COST')).toBe('Sobra separada');
   });
 });
 
@@ -244,14 +260,14 @@ describe('controle', () => {
 describe('fechamento', () => {
   const values = {
     actualWeight: '3', actualPortions: '22', rejectedPortions: '1',
-    leftoverWeight: '0,2', leftoverDestination: 'Equipe',
+    leftoverDestination: 'Equipe',
     packagingCost: '1,5', otherCosts: '', notes: '',
   };
 
   it('exige peso ou porções reais', () => {
     expect(
       validateClose({ ...values, actualWeight: '', actualPortions: '' }).general,
-    ).toBe('Informe o peso ou as porções reais');
+    ).toBe('Informe peso e porções reais');
   });
 
   it('bloqueia rejeitadas acima das reais', () => {
@@ -271,12 +287,10 @@ describe('fechamento', () => {
   it('recusa quantidades e custos negativos', () => {
     expect(
       validateClose({
-        ...values, actualWeight: '-1', leftoverWeight: '-1',
-        packagingCost: '-1',
+        ...values, actualWeight: '-1', packagingCost: '-1',
       }),
     ).toEqual({
       actualWeight: 'Peso real deve ser maior que zero',
-      leftoverWeight: 'Sobra deve ser maior ou igual a zero',
       packagingCost: 'Valor deve ser maior ou igual a zero',
     });
   });
@@ -284,7 +298,7 @@ describe('fechamento', () => {
   it('converte números e envia só campos preenchidos', () => {
     expect(buildCloseInput({ ...values, otherCosts: '', notes: ' ' })).toEqual({
       actualWeight: 3, actualPortions: 22, rejectedPortions: 1,
-      leftoverWeight: 0.2, leftoverDestination: 'Equipe', packagingCost: 1.5,
+      leftoverDestination: 'Equipe', packagingCost: 1.5,
     });
   });
 });
@@ -292,7 +306,7 @@ describe('fechamento', () => {
 describe('correção auditada', () => {
   const values = {
     actualWeight: '3', actualPortions: '22', rejectedPortions: '0',
-    leftoverWeight: '', leftoverDestination: '', packagingCost: '',
+    leftoverDestination: '', packagingCost: '',
     otherCosts: '', notes: '', equipment: '', program: '', gn: '',
     batches: '', shift: '', team: '',
   };
@@ -303,7 +317,7 @@ describe('correção auditada', () => {
         ...values, actualWeight: '', actualPortions: '', batches: '0',
       }),
     ).toEqual({
-      general: 'Informe o peso ou as porções reais',
+      general: 'Informe peso e porções reais',
       batches: 'Bateladas devem ser um inteiro maior que zero',
     });
   });
@@ -318,5 +332,65 @@ describe('correção auditada', () => {
       version: 4, actualWeight: 3.2, equipment: 'Forno 1', program: 'P1',
       gn: 'GN1', batches: 2, shift: 'Noite', team: 'Equipe A',
     });
+  });
+});
+
+
+describe('sobra calculada e conversão', () => {
+  it('converte unidades de mesma dimensão e recusa dimensões diferentes', () => {
+    expect(convertQuantity(150, 'G', 'KG')).toBeCloseTo(0.15, 10);
+    expect(convertQuantity(2, 'L', 'ML')).toBe(2000);
+    expect(() => convertQuantity(1, 'KG', 'L')).toThrow('Não é possível converter KG em L');
+  });
+
+  it('calcula a sobra como peso real menos porções × porção padrão', () => {
+    expect(calculatedLeftover(3.6, 22, 150, 'G', 'KG')).toBeCloseTo(0.3, 10);
+    expect(calculatedLeftover(3.3, 22, 150, 'G', 'KG')).toBeCloseTo(0, 10);
+    expect(() => calculatedLeftover(3.0, 22, 150, 'G', 'KG')).toThrow(
+      'Sobra não pode ser negativa',
+    );
+    expect(() => calculatedLeftover(3.0, 22, 0, 'G', 'KG')).toThrow(
+      'Porção padrão da revisão deve ser maior que zero',
+    );
+  });
+});
+
+describe('planejamento da meta', () => {
+  const base = {
+    targetMode: 'portions' as const,
+    plannedPortions: '30', plannedWeight: '', packagingCost: '', otherCosts: '',
+    equipment: '', program: '', gn: '', batches: '', shift: '', team: '',
+    startAt: '', notes: '',
+  };
+
+  it('valida só a meta escolhida e custos/bateladas preenchidos', () => {
+    expect(validatePlanning({ ...base, plannedPortions: '0' })).toEqual({
+      plannedPortions: 'Informe as porções (inteiro maior que zero)',
+    });
+    expect(
+      validatePlanning({
+        ...base, targetMode: 'weight', plannedWeight: '0',
+        packagingCost: '-1', batches: '1,5',
+      }),
+    ).toEqual({
+      plannedWeight: 'Informe o peso (maior que zero)',
+      packagingCost: 'Valor deve ser maior ou igual a zero',
+      batches: 'Bateladas devem ser um inteiro maior que zero',
+    });
+  });
+
+  it('envia apenas o campo da meta escolhida', () => {
+    expect(
+      planningMetaInput({ ...base, targetMode: 'weight', plannedPortions: '30', plannedWeight: '4,5' }),
+    ).toEqual({ plannedWeight: 4.5 });
+    expect(planningMetaInput({ ...base, plannedPortions: '30' })).toEqual({
+      plannedPortions: 30,
+    });
+  });
+
+  it('confere o par peso/porções com a porção padrão', () => {
+    expect(planningMetaConsistent(4.5, 30, 150, 'G', 'KG')).toBe(true);
+    expect(planningMetaConsistent(5, 30, 150, 'G', 'KG')).toBe(false);
+    expect(planningMetaConsistent(1, 1, 0, 'G', 'KG')).toBe(false);
   });
 });

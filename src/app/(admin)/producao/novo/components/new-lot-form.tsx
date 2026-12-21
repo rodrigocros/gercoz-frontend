@@ -10,7 +10,11 @@ import {
 } from '@/hooks/use-production';
 import { buildCreateInput, suggestedLotCode, validateNewLot } from '@/lib/production';
 import { extractApiError } from '@/lib/api-error';
-import { formatQuantity, parseDecimal } from '@/lib/number';
+import { formatBRL, formatQuantity, parseDecimal } from '@/lib/number';
+import {
+  TotalsSummary,
+  yieldModeLabel,
+} from '@/components/calculation-memory';
 import type {
   NewLotValues,
   ProductionPreview,
@@ -224,14 +228,21 @@ export default function NewLotForm() {
       {revision ? (
         <div className="space-y-1 rounded-lg border border-border p-3 text-sm">
           <p>
-            Rendimento:{' '}
+            Modo de rendimento:{' '}
+            {yieldModeLabel(revision.yieldMode ?? 'FORMULATION')}
+          </p>
+          <p>
+            Rendimento (snapshot):{' '}
             {formatQuantity(revision.yieldWeight, revision.yieldUnit)}
           </p>
           <p>
             Porção padrão:{' '}
             {formatQuantity(revision.standardPortion, revision.portionUnit)}
           </p>
-          <p>Porções planejadas: {revision.plannedPortions ?? '—'}</p>
+          <p>
+            Porções planejadas (snapshot):{' '}
+            {revision.plannedPortions ?? '—'}
+          </p>
         </div>
       ) : null}
 
@@ -294,7 +305,9 @@ export default function NewLotForm() {
       ) : null}
 
       {previewResult ? (
-        <div className="space-y-2">
+        <div className="space-y-3">
+          <h2 className="font-medium">Prévia da meta</h2>
+          <TotalsSummary totals={previewResult} />
           <h2 className="font-medium">Necessidade de compra</h2>
           {previewResult.missingPrices.length > 0 ? (
             <p className="text-sm text-amber-600">

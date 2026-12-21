@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { useCorrectProductionOrder } from '@/hooks/use-production';
-import { buildCorrectInput, validateCorrect } from '@/lib/production';
+import {
+  buildCorrectInput,
+  calculatedLeftover,
+  validateCorrect,
+} from '@/lib/production';
+import { formatQuantity, parseDecimal } from '@/lib/number';
 import { extractApiError, isConflictError } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import {
@@ -33,7 +38,6 @@ const initialValues = (order: ProductionOrderDetail): CorrectValues => ({
   actualWeight: formatDecimalInput(order.actualWeight),
   actualPortions: order.actualPortions?.toString() ?? '',
   rejectedPortions: order.rejectedPortions?.toString() ?? '',
-  leftoverWeight: formatDecimalInput(order.leftoverWeight),
   leftoverDestination: order.leftoverDestination ?? '',
   packagingCost: formatDecimalInput(order.packagingCost),
   otherCosts: formatDecimalInput(order.otherCosts),
@@ -53,9 +57,18 @@ interface FieldProps {
   onChange: (value: string) => void;
   inputMode?: 'numeric' | 'decimal';
   error?: string;
+  readOnly?: boolean;
 }
 
-function Field({ id, label, value, onChange, inputMode, error }: FieldProps) {
+function Field({
+  id,
+  label,
+  value,
+  onChange,
+  inputMode,
+  error,
+  readOnly,
+}: FieldProps) {
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
@@ -63,6 +76,7 @@ function Field({ id, label, value, onChange, inputMode, error }: FieldProps) {
         id={id}
         value={value}
         inputMode={inputMode}
+        readOnly={readOnly}
         autoComplete="off"
         onChange={(e) => onChange(e.target.value)}
       />
@@ -98,16 +112,64 @@ export default function CorrectDialog({
     if (error) setError(null);
   };
 
+  const revisionContext = {
+    standardPortion: order.revision.standardPortion,
+    portionUnit: order.revision.portionUnit,
+    yieldUnit: order.revision.yieldUnit,
+  };
+
+  const initial = initialValues(order);
+  const weightOrPortionsChanged =
+    values.actualWeight.trim() !== initial.actualWeight.trim() ||
+    values.actualPortions.trim() !== initial.actualPortions.trim();
+
+  const weightPreview = parseDecimal(values.actualWeight);
+  const portionsPreview = parseDecimal(values.actualPortions);
+  let leftoverPreview: number | null = order.leftoverWeight;
+  let leftoverError: string | null = null;
+  if (
+    weightOrPortionsChanged &&
+    weightPreview !== undefined &&
+    weightPreview > 0 &&
+    portionsPreview !== undefined &&
+    Number.isInteger(portionsPreview) &&
+    portionsPreview >= 0
+  ) {
+    try {
+      leftoverPreview =
+        order.revision.standardPortion === null
+          ? order.leftoverWeight
+          : calculatedLeftover(
+              weightPreview,
+              portionsPreview,
+              order.revision.standardPortion,
+              order.revision.portionUnit,
+              order.revision.yieldUnit,
+            );
+    } catch (err) {
+      leftoverPreview = null;
+      leftoverError = err instanceof Error ? err.message : 'Sobra inválida';
+    }
+  }
+
   const handleSave = async () => {
     setError(null);
-    const nextErrors = validateCorrect(values);
+    const nextErrors = validateCorrect(
+      values,
+      weightOrPortionsChanged ? revisionContext : undefined,
+    );
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
     try {
+      const input = buildCorrectInput(order, values);
+      if (!weightOrPortionsChanged) {
+        delete input.actualWeight;
+        delete input.actualPortions;
+      }
       await correct.mutateAsync({
         id: order.id,
-        ...buildCorrectInput(order, values),
+        ...input,
       });
       onOpenChange(false);
     } catch (err) {
@@ -159,11 +221,15 @@ export default function CorrectDialog({
           />
           <Field
             id="correct-leftover"
-            label="Sobra"
-            inputMode="decimal"
-            value={values.leftoverWeight}
-            onChange={(v) => updateField('leftoverWeight', v)}
-            error={errors.leftoverWeight}
+            label="Sobra calculada"
+            value={
+              leftoverPreview === null
+                ? ''
+                : formatQuantity(leftoverPreview, order.revision.yieldUnit)
+            }
+            onChange={() => undefined}
+            error={leftoverError ?? errors.leftover}
+            readOnly
           />
           <Field
             id="correct-leftover-destination"

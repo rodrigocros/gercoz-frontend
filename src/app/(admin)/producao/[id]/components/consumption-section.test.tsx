@@ -46,6 +46,7 @@ const baseOrder: ProductionOrderDetail = {
     plannedWeight: 3.6, plannedPortions: 24, actualWeight: null,
     actualPortions: null, rejectedPortions: null, conformingPortions: null,
     adherence: null, deviationPortions: null, leftoverWeight: null,
+    usefulWeight: 3, costPerKgUseful: null, costAssignedToPortions: null,
     leftoverValue: 0, costTotal: 30, costComplete: true, missingPrices: [],
     costPerPortion: null,
   },

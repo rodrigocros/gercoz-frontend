@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { useCloseProductionOrder } from '@/hooks/use-production';
-import { buildCloseInput, validateClose } from '@/lib/production';
+import {
+  buildCloseInput,
+  calculatedLeftover,
+  validateClose,
+} from '@/lib/production';
+import { formatQuantity, parseDecimal } from '@/lib/number';
 import { extractApiError, isConflictError } from '@/lib/api-error';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
@@ -34,7 +39,6 @@ const initialValues = (order: ProductionOrderDetail): CloseValues => ({
   actualWeight: formatDecimalInput(order.actualWeight),
   actualPortions: order.actualPortions?.toString() ?? '',
   rejectedPortions: order.rejectedPortions?.toString() ?? '',
-  leftoverWeight: formatDecimalInput(order.leftoverWeight),
   leftoverDestination: order.leftoverDestination ?? '',
   packagingCost: formatDecimalInput(order.packagingCost),
   otherCosts: formatDecimalInput(order.otherCosts),
@@ -48,9 +52,18 @@ interface FieldProps {
   onChange: (value: string) => void;
   inputMode?: 'numeric' | 'decimal';
   error?: string;
+  readOnly?: boolean;
 }
 
-function Field({ id, label, value, onChange, inputMode, error }: FieldProps) {
+function Field({
+  id,
+  label,
+  value,
+  onChange,
+  inputMode,
+  error,
+  readOnly,
+}: FieldProps) {
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
@@ -58,6 +71,7 @@ function Field({ id, label, value, onChange, inputMode, error }: FieldProps) {
         id={id}
         value={value}
         inputMode={inputMode}
+        readOnly={readOnly}
         autoComplete="off"
         onChange={(e) => onChange(e.target.value)}
       />
@@ -93,9 +107,45 @@ export default function CloseDialog({
     if (error) setError(null);
   };
 
+  const revisionContext = {
+    standardPortion: order.revision.standardPortion,
+    portionUnit: order.revision.portionUnit,
+    yieldUnit: order.revision.yieldUnit,
+  };
+
+  const weightPreview = parseDecimal(values.actualWeight);
+  const portionsPreview = parseDecimal(values.actualPortions);
+  let leftoverPreview: number | null = null;
+  let leftoverError: string | null = null;
+  if (
+    weightPreview !== undefined &&
+    weightPreview > 0 &&
+    portionsPreview !== undefined &&
+    Number.isInteger(portionsPreview) &&
+    portionsPreview >= 0
+  ) {
+    try {
+      leftoverPreview =
+        order.revision.standardPortion === null
+          ? null
+          : calculatedLeftover(
+              weightPreview,
+              portionsPreview,
+              order.revision.standardPortion,
+              order.revision.portionUnit,
+              order.revision.yieldUnit,
+            );
+      if (order.revision.standardPortion === null) {
+        leftoverError = 'Porção padrão da revisão deve ser maior que zero';
+      }
+    } catch (err) {
+      leftoverError = err instanceof Error ? err.message : 'Sobra inválida';
+    }
+  }
+
   const handleReview = () => {
     setError(null);
-    const nextErrors = validateClose(values);
+    const nextErrors = validateClose(values, revisionContext);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
     setConfirmOpen(true);
@@ -160,11 +210,18 @@ export default function CloseDialog({
             />
             <Field
               id="close-leftover"
-              label="Sobra"
-              inputMode="decimal"
-              value={values.leftoverWeight}
-              onChange={(v) => updateField('leftoverWeight', v)}
-              error={errors.leftoverWeight}
+              label="Sobra calculada"
+              value={
+                leftoverPreview === null
+                  ? ''
+                  : formatQuantity(
+                      leftoverPreview,
+                      order.revision.yieldUnit,
+                    )
+              }
+              onChange={() => undefined}
+              error={leftoverError ?? errors.leftover}
+              readOnly
             />
             <Field
               id="close-leftover-destination"

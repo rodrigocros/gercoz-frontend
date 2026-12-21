@@ -32,6 +32,7 @@ const order: ProductionOrderDetail = {
     plannedWeight: 3.6, plannedPortions: 24, actualWeight: null,
     actualPortions: null, rejectedPortions: null, conformingPortions: null,
     adherence: null, deviationPortions: null, leftoverWeight: null,
+    usefulWeight: 3, costPerKgUseful: null, costAssignedToPortions: null,
     leftoverValue: 0, costTotal: 30, costComplete: true, missingPrices: [],
     costPerPortion: null,
   },
@@ -51,7 +52,7 @@ describe('CloseDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
     expect(
       screen.getByRole('alert'),
-    ).toHaveTextContent('Informe o peso ou as porções reais');
+    ).toHaveTextContent('Informe peso e porções reais');
     expect(mockClose).not.toHaveBeenCalled();
   });
 
@@ -70,17 +71,17 @@ describe('CloseDialog', () => {
   it('confirma e envia o fechamento', async () => {
     const user = userEvent.setup();
     render(<CloseDialog order={order} open onOpenChange={jest.fn()} />);
-    await user.type(screen.getByLabelText('Peso real'), '3');
+    await user.type(screen.getByLabelText('Peso real'), '3,6');
     await user.type(screen.getByLabelText('Porções reais'), '22');
     await user.type(screen.getByLabelText('Porções rejeitadas'), '1');
-    await user.type(screen.getByLabelText('Sobra'), '0,2');
     await user.type(screen.getByLabelText('Destino da sobra'), 'Equipe');
     await user.type(screen.getByLabelText('Custo de embalagem'), '1,5');
+    expect(screen.getByLabelText('Sobra calculada')).toHaveValue('0,3 kg');
     await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
     expect(mockClose).toHaveBeenCalledWith({
-      id: 'o1', actualWeight: 3, actualPortions: 22, rejectedPortions: 1,
-      leftoverWeight: 0.2, leftoverDestination: 'Equipe', packagingCost: 1.5,
+      id: 'o1', actualWeight: 3.6, actualPortions: 22, rejectedPortions: 1,
+      leftoverDestination: 'Equipe', packagingCost: 1.5,
     });
   });
 
@@ -102,7 +103,8 @@ describe('CloseDialog', () => {
         onConflict={onConflict}
       />,
     );
-    await user.type(screen.getByLabelText('Peso real'), '3');
+    await user.type(screen.getByLabelText('Peso real'), '3,6');
+    await user.type(screen.getByLabelText('Porções reais'), '22');
     await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -111,5 +113,21 @@ describe('CloseDialog', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(onConflict).toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});
+
+
+describe('CloseDialog — sobra calculada', () => {
+  it('mostra erro e bloqueia quando a sobra é negativa', async () => {
+    const user = userEvent.setup();
+    render(<CloseDialog order={order} open onOpenChange={jest.fn()} />);
+    await user.type(screen.getByLabelText('Peso real'), '3,6');
+    await user.type(screen.getByLabelText('Porções reais'), '22');
+    expect(screen.getByLabelText('Sobra calculada')).toHaveValue('0,3 kg');
+    await user.clear(screen.getByLabelText('Porções reais'));
+    await user.type(screen.getByLabelText('Porções reais'), '25');
+    expect(screen.getByText('Sobra não pode ser negativa')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    expect(mockClose).not.toHaveBeenCalled();
   });
 });

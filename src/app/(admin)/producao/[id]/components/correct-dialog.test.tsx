@@ -13,8 +13,8 @@ const mockCorrect = jest.fn();
 const order: ProductionOrderDetail = {
   id: 'o1', restaurantId: 'r1', code: 'LOTE-1', status: 'CLOSED',
   sheetRevisionId: 'rev-1', plannedWeight: 3.6, plannedPortions: 24,
-  actualWeight: 3, actualPortions: 22, rejectedPortions: 0,
-  leftoverWeight: null, leftoverDestination: null, packagingCost: null,
+  actualWeight: 3.6, actualPortions: 22, rejectedPortions: 0,
+  leftoverWeight: 0.3, leftoverDestination: null, packagingCost: null,
   otherCosts: null, equipment: 'Forno 1', program: null, gn: null,
   batches: null, shift: null, team: null, startAt: null, endAt: null,
   notes: null, version: 4, createdBy: 'u1', closedBy: 'u1',
@@ -30,9 +30,10 @@ const order: ProductionOrderDetail = {
   consumptions: [],
   controls: [],
   summary: {
-    plannedWeight: 3.6, plannedPortions: 24, actualWeight: 3,
+    plannedWeight: 3.6, plannedPortions: 24, actualWeight: 3.6,
     actualPortions: 22, rejectedPortions: 0, conformingPortions: 22,
-    adherence: 0.9, deviationPortions: -2, leftoverWeight: null,
+    adherence: 0.9, deviationPortions: -2, leftoverWeight: 0.3,
+    usefulWeight: 3, costPerKgUseful: null, costAssignedToPortions: null,
     leftoverValue: 0, costTotal: 30, costComplete: true, missingPrices: [],
     costPerPortion: 1.36,
   },
@@ -48,8 +49,9 @@ beforeEach(() => {
 describe('CorrectDialog', () => {
   it('pré-preenche os valores do lote fechado', () => {
     render(<CorrectDialog order={order} open onOpenChange={jest.fn()} />);
-    expect(screen.getByLabelText('Peso real')).toHaveValue('3');
+    expect(screen.getByLabelText('Peso real')).toHaveValue('3,6');
     expect(screen.getByLabelText('Equipamento')).toHaveValue('Forno 1');
+    expect(screen.getByLabelText('Sobra calculada')).toHaveValue('0,3 kg');
     expect(
       screen.getByText(/mantém o lote fechado e grava a auditoria/i),
     ).toBeInTheDocument();
@@ -59,11 +61,25 @@ describe('CorrectDialog', () => {
     const user = userEvent.setup();
     render(<CorrectDialog order={order} open onOpenChange={jest.fn()} />);
     await user.clear(screen.getByLabelText('Peso real'));
-    await user.type(screen.getByLabelText('Peso real'), '3,2');
+    await user.type(screen.getByLabelText('Peso real'), '3,5');
     await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
     expect(mockCorrect).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'o1', version: 4, actualWeight: 3.2 }),
+      expect.objectContaining({ id: 'o1', version: 4, actualWeight: 3.5 }),
     );
+  });
+
+  it('omite peso e porções inalterados e preserva a sobra', async () => {
+    const user = userEvent.setup();
+    render(<CorrectDialog order={order} open onOpenChange={jest.fn()} />);
+    await user.type(screen.getByLabelText('Equipamento'), ' 2');
+    await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(mockCorrect).toHaveBeenCalledWith(
+      expect.not.objectContaining({ actualWeight: expect.anything() }),
+    );
+    expect(mockCorrect.mock.calls[0][0]).not.toHaveProperty('actualPortions');
+    expect(mockCorrect.mock.calls[0][0]).toMatchObject({
+      id: 'o1', version: 4, equipment: 'Forno 1 2',
+    });
   });
 
   it('anuncia o erro geral de validação', async () => {
@@ -73,7 +89,7 @@ describe('CorrectDialog', () => {
     await user.clear(screen.getByLabelText('Porções reais'));
     await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Informe o peso ou as porções reais',
+      'Informe peso e porções reais',
     );
     expect(mockCorrect).not.toHaveBeenCalled();
   });

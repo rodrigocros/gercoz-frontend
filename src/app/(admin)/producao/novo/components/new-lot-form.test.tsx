@@ -73,15 +73,16 @@ describe('NewLotForm', () => {
 
   it('calcula a prévia de compra com a meta em porções', async () => {
     mockPreview.mockResolvedValue({
-      targetUseful: 4.5,
-      scale: 1.25,
+      targetUseful: 4.5, usefulWeight: 4.5, scale: 1.25,
+      yieldMode: 'FORMULATION', yieldWeight: 3.6, yieldUnit: 'KG',
+      standardPortion: 150, portionUnit: 'G', plannedPortions: 30,
+      leftover: 0, leftoverValue: 0, costTotal: 10, costComplete: true,
+      costPerKgUseful: 10 / 4.5, costAssignedToPortions: 10,
+      costPerPortion: 0.4, packagingCost: 0, otherCosts: 0,
       purchaseNeeds: [
         { ingredientId: 'ing-1', ingredientName: 'Farinha', quantity: 2.5, unit: 'KG' },
       ],
-      missingPrices: [],
-      costTotal: 10,
-      costComplete: true,
-      costPerPortion: 0.4,
+      missingPrices: [], items: [],
     });
     const user = userEvent.setup();
     render(<NewLotForm />);

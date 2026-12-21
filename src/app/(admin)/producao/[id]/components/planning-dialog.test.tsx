@@ -1,14 +1,19 @@
 import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
 import PlanningDialog from './planning-dialog';
-import { useUpdateProductionOrder } from '@/hooks/use-production';
+import {
+  useCalculateProductionPreview,
+  useUpdateProductionOrder,
+} from '@/hooks/use-production';
 import type { ProductionOrderDetail } from '@/types/production';
 
 jest.mock('@/hooks/use-production', () => ({
   useUpdateProductionOrder: jest.fn(),
+  useCalculateProductionPreview: jest.fn(),
 }));
 
 const mockUpdate = jest.fn();
+const mockPreview = jest.fn();
 
 const detail: ProductionOrderDetail = {
   id: 'o1',
@@ -64,6 +69,9 @@ const detail: ProductionOrderDetail = {
     conformingPortions: 22,
     adherence: 22 / 24,
     deviationPortions: -2,
+    usefulWeight: 3,
+    costPerKgUseful: null,
+    costAssignedToPortions: null,
     leftoverWeight: 0.2,
     leftoverValue: 4,
     costTotal: 40,
@@ -77,6 +85,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   (useUpdateProductionOrder as jest.Mock).mockReturnValue({
     mutateAsync: mockUpdate,
+    isPending: false,
+  });
+  (useCalculateProductionPreview as jest.Mock).mockReturnValue({
+    mutateAsync: mockPreview,
     isPending: false,
   });
 });
@@ -107,10 +119,52 @@ describe('PlanningDialog', () => {
     const onOpenChange = jest.fn();
     const user = userEvent.setup();
     render(<PlanningDialog order={detail} open onOpenChange={onOpenChange} />);
+    await user.type(screen.getByLabelText('Porções planejadas'), '30');
     await user.click(screen.getByRole('button', { name: 'Salvar planejamento' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Lote alterado por outro usuário',
     );
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});
+
+
+describe('PlanningDialog — prévia da meta', () => {
+  it('calcula a prévia com a meta escolhida e mostra custo/kg, custo/porção e sobra', async () => {
+    mockPreview.mockResolvedValue({
+      targetUseful: 4.5, usefulWeight: 4.5, scale: 1.25, yieldMode: 'FORMULATION',
+      yieldWeight: 3.6, yieldUnit: 'KG', standardPortion: 150, portionUnit: 'G',
+      plannedPortions: 30, leftover: 0, leftoverValue: 0, costTotal: 50,
+      costComplete: true, costPerKgUseful: 50 / 4.5, costAssignedToPortions: 50,
+      costPerPortion: 50 / 30, packagingCost: 6.25, otherCosts: 2.5,
+      purchaseNeeds: [], missingPrices: [], items: [],
+    });
+    const user = userEvent.setup();
+    render(<PlanningDialog order={detail} open onOpenChange={jest.fn()} />);
+    await user.clear(screen.getByLabelText('Porções planejadas'));
+    await user.type(screen.getByLabelText('Porções planejadas'), '30');
+    await user.click(screen.getByRole('button', { name: 'Calcular prévia da meta' }));
+    expect(mockPreview).toHaveBeenCalledWith({
+      revisionId: 'rev-1', plannedPortions: 30,
+    });
+    expect(await screen.findByText('Custo/kg útil')).toBeInTheDocument();
+    expect(screen.getByText('Sobra (valor)')).toBeInTheDocument();
+  });
+
+  it('aplica override de custos editados na prévia', async () => {
+    mockPreview.mockResolvedValue({
+      targetUseful: 4.5, usefulWeight: 4.5, scale: 1.25, yieldMode: 'FORMULATION',
+      yieldWeight: 3.6, yieldUnit: 'KG', standardPortion: 150, portionUnit: 'G',
+      plannedPortions: 30, leftover: 0, leftoverValue: 0, costTotal: 40,
+      costComplete: true, costPerKgUseful: 40 / 4.5, costAssignedToPortions: 40,
+      costPerPortion: 40 / 30, packagingCost: 5, otherCosts: 2,
+      purchaseNeeds: [], missingPrices: [], items: [],
+    });
+    const user = userEvent.setup();
+    render(<PlanningDialog order={detail} open onOpenChange={jest.fn()} />);
+    await user.type(screen.getByLabelText('Porções planejadas'), '30');
+    await user.type(screen.getByLabelText('Custo de embalagem'), '9');
+    await user.click(screen.getByRole('button', { name: 'Calcular prévia da meta' }));
+    expect((await screen.findAllByText('R$ 44,00')).length).toBeGreaterThan(0);
   });
 });

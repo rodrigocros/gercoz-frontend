@@ -272,6 +272,13 @@ export default function ProducaoDetalhePage() {
             value={order.summary.rejectedPortions ?? '—'}
           />
           <SummaryItem
+            label="Rendimento útil"
+            value={formatQuantity(
+              order.summary.usefulWeight,
+              order.revision.yieldUnit,
+            )}
+          />
+          <SummaryItem
             label="Sobra"
             value={formatQuantity(
               order.summary.leftoverWeight,
@@ -293,6 +300,14 @@ export default function ProducaoDetalhePage() {
           <SummaryItem
             label="Custo total"
             value={formatBRL(order.summary.costTotal)}
+          />
+          <SummaryItem
+            label="Custo/kg útil"
+            value={formatBRL(order.summary.costPerKgUseful)}
+          />
+          <SummaryItem
+            label="Custo atribuído às porções"
+            value={formatBRL(order.summary.costAssignedToPortions)}
           />
           {order.summary.costPerPortion !== null ? (
             <SummaryItem

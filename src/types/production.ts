@@ -3,6 +3,7 @@ import type {
   RevisionStatus,
   SheetTotals,
   Unit,
+  YieldMode,
 } from '@/types/technical-sheet';
 import type { DeviationStatus, Severity } from './deviation';
 
@@ -40,11 +41,14 @@ export interface LotSummary {
   conformingPortions: number | null;
   adherence: number | null;
   deviationPortions: number | null;
+  usefulWeight: number | null;
   leftoverWeight: number | null;
   leftoverValue: number;
   costTotal: number;
   costComplete: boolean;
   missingPrices: string[];
+  costPerKgUseful: number | null;
+  costAssignedToPortions: number | null;
   costPerPortion: number | null;
 }
 
@@ -60,6 +64,7 @@ export interface ProductionOrderRevision {
   status: RevisionStatus;
   yieldWeight: number | null;
   yieldUnit: Unit;
+  yieldMode?: YieldMode;
   standardPortion: number | null;
   portionUnit: Unit;
   plannedPortions: number | null;
@@ -156,6 +161,7 @@ export interface ApprovedRevisionOption {
   sheet: { id: string; code: string; name: string };
   yieldWeight: number | null;
   yieldUnit: Unit;
+  yieldMode?: YieldMode;
   standardPortion: number | null;
   portionUnit: Unit;
   plannedPortions: number | null;
@@ -215,6 +221,7 @@ export interface NewLotValues {
 
 /** Estado do formulário de planejamento (valores ainda como strings). */
 export interface PlanningValues {
+  targetMode: 'portions' | 'weight';
   plannedPortions: string;
   plannedWeight: string;
   packagingCost: string;
@@ -265,7 +272,6 @@ export interface CloseProductionOrderInput {
   actualWeight?: number;
   actualPortions?: number;
   rejectedPortions?: number;
-  leftoverWeight?: number;
   leftoverDestination?: string;
   packagingCost?: number;
   otherCosts?: number;
@@ -311,7 +317,6 @@ export interface CloseValues {
   actualWeight: string;
   actualPortions: string;
   rejectedPortions: string;
-  leftoverWeight: string;
   leftoverDestination: string;
   packagingCost: string;
   otherCosts: string;
