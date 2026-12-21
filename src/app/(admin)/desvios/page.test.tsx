@@ -34,7 +34,7 @@ const devOpen = {
   severity: 'HIGH',
   requirement: 'Temperatura da câmara',
   responsible: 'João',
-  dueAt: '2026-12-20T10:00:00.000Z',
+  dueAt: '2099-12-20T10:00:00.000Z',
   newDueAt: null,
   openedAt: '2026-12-10T08:00:00.000Z',
   order: { id: 'order-1', code: 'LOTE-1' },
