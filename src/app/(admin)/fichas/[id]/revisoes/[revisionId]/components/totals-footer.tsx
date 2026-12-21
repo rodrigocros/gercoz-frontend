@@ -42,17 +42,25 @@ export default function TotalsFooter({
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           <TotalsItem
             label="Rendimento útil"
-            value={formatQuantity(totals.yieldWeight, totals.yieldUnit)}
+            value={formatQuantity(totals.usefulWeight, totals.yieldUnit)}
           />
           <TotalsItem label="Escala" value={formatScale(totals.scale)} />
           <TotalsItem label="Custo total" value={formatBRL(totals.costTotal)} />
           <TotalsItem
-            label="Custo por porção"
+            label="Custo/kg útil"
+            value={formatBRL(totals.costPerKgUseful)}
+          />
+          <TotalsItem
+            label="Custo/porção"
             value={formatBRL(totals.costPerPortion)}
           />
           <TotalsItem
             label="Sobra"
-            value={formatQuantity(totals.leftover, totals.yieldUnit)}
+            value={
+              totals.leftover === null
+                ? '—'
+                : `${formatQuantity(totals.leftover, totals.yieldUnit)} · ${formatBRL(totals.leftoverValue)}`
+            }
           />
         </div>
       ) : null}

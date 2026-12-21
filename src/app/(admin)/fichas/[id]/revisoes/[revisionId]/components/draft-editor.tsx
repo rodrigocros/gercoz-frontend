@@ -124,7 +124,12 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
         </TabsList>
 
         <TabsContent value="formulacao" keepMounted>
-          <FormulationTab draft={draft} onChange={handleChange} factors={factors ?? []} />
+          <FormulationTab
+            draft={draft}
+            onChange={handleChange}
+            factors={factors ?? []}
+            totals={totals}
+          />
         </TabsContent>
 
         <TabsContent value="processo" keepMounted>
@@ -132,7 +137,7 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
         </TabsContent>
 
         <TabsContent value="rendimento" keepMounted>
-          <YieldTab draft={draft} onChange={handleChange} />
+          <YieldTab draft={draft} onChange={handleChange} totals={totals} />
         </TabsContent>
 
         <TabsContent value="custos" keepMounted>

@@ -23,6 +23,7 @@ const ingredientItem = (
   subrecipeRevisionId: null,
   subrecipeSheetId: null,
   base: 'PC',
+  yieldRole: 'CONTRIBUTING',
   quantity,
   unit: 'KG',
   fc: '',

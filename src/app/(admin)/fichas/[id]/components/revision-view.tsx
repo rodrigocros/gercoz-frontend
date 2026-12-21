@@ -9,6 +9,14 @@ import type {
 import { revisionStatusLabel, revisionStatusVariant } from '@/lib/sheet-status';
 import { formatBRL, formatQuantity } from '@/lib/number';
 import { factorSourceLabel, formatFactorValue } from '@/lib/yields';
+import { normalizeLeftoverPolicy } from '@/lib/sheet-payload';
+import {
+  CalculationMemoryTable,
+  measurementBaseLabel,
+  TotalsSummary,
+  yieldModeLabel,
+  yieldRoleLabel,
+} from '@/components/calculation-memory';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
@@ -23,7 +31,7 @@ import {
 const LEFTOVER_POLICIES: Record<LeftoverPolicy, string> = {
   ALL_TO_PORTIONS: 'Tudo em porções',
   LEFTOVER_SEPARATE: 'Sobra separada',
-  DISCOUNT_FROM_COST: 'Descontar do custo',
+  DISCOUNT_FROM_COST: 'Sobra separada',
 };
 
 const formatApprovedAt = (approvedAt: string | null): string =>
@@ -82,34 +90,98 @@ export default function RevisionView({
                 Nenhum item na formulação.
               </p>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Insumo</TableHead>
-                    <TableHead>Base</TableHead>
-                    <TableHead>Quantidade</TableHead>
-                    <TableHead>FC</TableHead>
-                    <TableHead>FCo</TableHead>
-                    <TableHead>Origem</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {items.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell>{itemLabel(item)}</TableCell>
-                      <TableCell>{item.base}</TableCell>
-                      <TableCell>
-                        {formatQuantity(item.quantity, item.unit)}
-                      </TableCell>
-                      <TableCell>{formatFactorValue(item.fc)}</TableCell>
-                      <TableCell>{formatFactorValue(item.fco)}</TableCell>
-                      <TableCell>
-                        {factorSourceLabel(item.factorSource)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <div className="overflow-x-auto">
+                <Table className="min-w-[64rem]">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Insumo</TableHead>
+                        <TableHead>Papel</TableHead>
+                        <TableHead>Base</TableHead>
+                        <TableHead>Qtd informada</TableHead>
+                        <TableHead>FC</TableHead>
+                        <TableHead>FCo</TableHead>
+                        <TableHead>PB</TableHead>
+                        <TableHead>PL</TableHead>
+                        <TableHead>PC</TableHead>
+                        <TableHead>Preço</TableHead>
+                        <TableHead>Custo da linha</TableHead>
+                        <TableHead>Origem</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {items.map((item, index) => {
+                        const memory = totals?.items?.[index] ?? null;
+                        const missingPrice =
+                          memory?.kind === 'INGREDIENT' &&
+                          memory.price === null;
+                        return (
+                          <TableRow key={item.id}>
+                            <TableCell>{itemLabel(item)}</TableCell>
+                            <TableCell>
+                              {memory
+                                ? yieldRoleLabel(memory.yieldRole)
+                                : item.yieldRole
+                                  ? yieldRoleLabel(item.yieldRole)
+                                  : '—'}
+                            </TableCell>
+                            <TableCell>
+                              {measurementBaseLabel(memory?.base ?? item.base)}
+                            </TableCell>
+                            <TableCell>
+                              {formatQuantity(item.quantity, item.unit)}
+                            </TableCell>
+                            <TableCell>{formatFactorValue(item.fc)}</TableCell>
+                            <TableCell>{formatFactorValue(item.fco)}</TableCell>
+                            <TableCell>
+                              {memory?.pb === null || !memory
+                                ? '—'
+                                : formatQuantity(memory.pb, memory.unit)}
+                            </TableCell>
+                            <TableCell>
+                              {memory?.pl === null || !memory
+                                ? '—'
+                                : formatQuantity(memory.pl, memory.unit)}
+                            </TableCell>
+                            <TableCell>
+                              {memory?.pc === null || !memory
+                                ? '—'
+                                : formatQuantity(memory.pc, memory.unit)}
+                            </TableCell>
+                            <TableCell
+                              className={
+                                missingPrice ? 'text-destructive' : undefined
+                              }
+                            >
+                              {!memory
+                                ? '—'
+                                : missingPrice
+                                  ? 'Sem preço'
+                                  : memory.price === null
+                                    ? '—'
+                                    : formatBRL(memory.price)}
+                            </TableCell>
+                            <TableCell
+                              className={
+                                memory?.lineCost === null
+                                  ? 'text-destructive'
+                                  : undefined
+                              }
+                            >
+                              {memory
+                                ? memory.lineCost === null
+                                  ? '—'
+                                  : formatBRL(memory.lineCost)
+                                : '—'}
+                            </TableCell>
+                            <TableCell>
+                              {factorSourceLabel(item.factorSource)}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                </Table>
+              </div>
             )}
           </section>
 
@@ -205,6 +277,14 @@ export default function RevisionView({
 
           <dl className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1">
+              <dt className="text-sm text-muted-foreground">
+                Modo de rendimento
+              </dt>
+              <dd className="font-medium">
+                {yieldModeLabel(revision.yieldMode ?? 'FORMULATION')}
+              </dd>
+            </div>
+            <div className="space-y-1">
               <dt className="text-sm text-muted-foreground">Rendimento útil</dt>
               <dd className="font-medium">
                 {formatQuantity(revision.yieldWeight, revision.yieldUnit)}
@@ -230,7 +310,7 @@ export default function RevisionView({
             <div className="space-y-1">
               <dt className="text-sm text-muted-foreground">Política de sobra</dt>
               <dd className="font-medium">
-                {LEFTOVER_POLICIES[revision.leftoverPolicy]}
+                {LEFTOVER_POLICIES[normalizeLeftoverPolicy(revision.leftoverPolicy)]}
               </dd>
             </div>
           </dl>
@@ -251,22 +331,26 @@ export default function RevisionView({
             </p>
           ) : null}
 
-          <dl className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1">
-              <dt className="text-sm text-muted-foreground">Custo total</dt>
-              <dd className="font-medium">
-                {formatBRL(totals?.costTotal ?? null)}
-              </dd>
-            </div>
-            <div className="space-y-1">
-              <dt className="text-sm text-muted-foreground">
-                Custo por porção
-              </dt>
-              <dd className="font-medium">
-                {formatBRL(totals?.costPerPortion ?? null)}
-              </dd>
-            </div>
-          </dl>
+          {totals ? (
+            <>
+              <section className="space-y-2">
+                <h3 className="text-base font-semibold">Memória de cálculo</h3>
+                <CalculationMemoryTable
+                  items={totals.items}
+                  packagingCost={totals.packagingCost}
+                  otherCosts={totals.otherCosts}
+                />
+              </section>
+              <section className="space-y-3">
+                <h3 className="text-base font-semibold">Totais da ficha</h3>
+                <TotalsSummary totals={totals} detailed />
+              </section>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Aguardando cálculo da revisão.
+            </p>
+          )}
 
           <section className="space-y-2">
             <h3 className="text-base font-semibold">Necessidade de compra</h3>

@@ -8,6 +8,8 @@ import type {
   SheetItemKind,
   TechnicalSheetRevision,
   Unit,
+  YieldMode,
+  YieldRole,
 } from '@/types/technical-sheet';
 import type { YieldCatalogFactor } from '@/types/yields';
 import { parseDecimal } from './number';
@@ -22,6 +24,7 @@ export interface DraftItem {
   /** Client-only sheet of the chosen subrecipe revision; never sent to the API. */
   subrecipeSheetId?: string | null;
   base: MeasurementBase;
+  yieldRole: YieldRole;
   quantity: string;
   unit: Unit;
   fc: string;
@@ -62,6 +65,7 @@ export const nextRowKey = (): string => {
 export interface DraftState {
   yieldWeight: string;
   yieldUnit: Unit;
+  yieldMode: YieldMode;
   standardPortion: string;
   portionUnit: Unit;
   plannedPortions: string;
@@ -76,6 +80,7 @@ export interface DraftState {
 export const emptyDraft = (): DraftState => ({
   yieldWeight: '',
   yieldUnit: 'KG',
+  yieldMode: 'FORMULATION',
   standardPortion: '',
   portionUnit: 'G',
   plannedPortions: '',
@@ -90,15 +95,32 @@ export const emptyDraft = (): DraftState => ({
 const toDraftNumber = (value: number | null | undefined): string =>
   value === null || value === undefined ? '' : String(value).replace('.', ',');
 
+export const defaultYieldRole = (
+  base: MeasurementBase,
+  role?: YieldRole | null,
+): YieldRole => {
+  if (base === 'DIRECT') {
+    return role === 'INCORPORATED' ? 'INCORPORATED' : 'AUXILIARY';
+  }
+  return role ?? 'CONTRIBUTING';
+};
+
+/** DISCOUNT_FROM_COST é alias legado de LEFTOVER_SEPARATE. */
+export const normalizeLeftoverPolicy = (
+  policy: LeftoverPolicy,
+): LeftoverPolicy =>
+  policy === 'DISCOUNT_FROM_COST' ? 'LEFTOVER_SEPARATE' : policy;
+
 export const draftFromRevision = (
   revision: TechnicalSheetRevision,
 ): DraftState => ({
   yieldWeight: toDraftNumber(revision.yieldWeight),
   yieldUnit: revision.yieldUnit,
+  yieldMode: revision.yieldMode ?? 'FORMULATION',
   standardPortion: toDraftNumber(revision.standardPortion),
   portionUnit: revision.portionUnit,
   plannedPortions: toDraftNumber(revision.plannedPortions),
-  leftoverPolicy: revision.leftoverPolicy,
+  leftoverPolicy: normalizeLeftoverPolicy(revision.leftoverPolicy),
   packagingCost: toDraftNumber(revision.packagingCost),
   otherCosts: toDraftNumber(revision.otherCosts),
   items: (revision.items ?? []).map((item) => ({
@@ -108,6 +130,7 @@ export const draftFromRevision = (
     subrecipeRevisionId: item.subrecipeRevisionId,
     subrecipeSheetId: item.subrecipeRevision?.sheet.id ?? null,
     base: item.base,
+    yieldRole: defaultYieldRole(item.base, item.yieldRole),
     quantity: toDraftNumber(item.quantity),
     unit: item.unit,
     fc: toDraftNumber(item.fc),
@@ -150,6 +173,7 @@ const buildItemPayload = (item: DraftItem): RevisionItemPayload | null => {
   const payload: RevisionItemPayload = {
     kind: item.kind,
     base: item.base,
+    yieldRole: defaultYieldRole(item.base, item.yieldRole),
     quantity,
     unit: item.unit,
   };
@@ -162,14 +186,16 @@ const buildItemPayload = (item: DraftItem): RevisionItemPayload | null => {
     payload.subrecipeRevisionId = item.subrecipeRevisionId;
   }
 
-  const fc = parseDecimal(item.fc);
-  if (fc !== undefined) payload.fc = fc;
+  if (item.base !== 'DIRECT') {
+    const fc = parseDecimal(item.fc);
+    if (fc !== undefined) payload.fc = fc;
 
-  if (item.kind === 'INGREDIENT' && item.fcoFactorId) {
-    payload.fcoFactorId = item.fcoFactorId;
-  } else {
-    const fco = parseDecimal(item.fco);
-    if (fco !== undefined) payload.fco = fco;
+    if (item.kind === 'INGREDIENT' && item.fcoFactorId) {
+      payload.fcoFactorId = item.fcoFactorId;
+    } else {
+      const fco = parseDecimal(item.fco);
+      if (fco !== undefined) payload.fco = fco;
+    }
   }
 
   const notes = optionalText(item.notes);
@@ -225,6 +251,7 @@ const buildAllergenPayload = (
 export const buildRevisionPayload = (draft: DraftState): RevisionPayload => {
   const payload: RevisionPayload = {
     yieldUnit: draft.yieldUnit,
+    yieldMode: draft.yieldMode,
     portionUnit: draft.portionUnit,
     leftoverPolicy: draft.leftoverPolicy,
     items: draft.items

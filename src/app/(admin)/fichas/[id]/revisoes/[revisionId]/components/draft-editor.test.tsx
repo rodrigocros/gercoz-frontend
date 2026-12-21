@@ -30,9 +30,12 @@ const draftRevision = {
 };
 
 const totals = {
-  targetUseful: 3.6, scale: 1, yieldWeight: 3.6, yieldUnit: 'KG', standardPortion: 150,
-  portionUnit: 'G', plannedPortions: 24, leftover: 0, costTotal: 72, costComplete: true,
-  costPerPortion: 3, purchaseNeeds: [], missingPrices: [],
+  targetUseful: 3.6, usefulWeight: 3.6, scale: 1, yieldMode: 'FORMULATION',
+  yieldWeight: 3.6, yieldUnit: 'KG', standardPortion: 150, portionUnit: 'G',
+  plannedPortions: 24, leftover: 0, leftoverValue: 0, costTotal: 72,
+  costComplete: true, costPerKgUseful: 20, costAssignedToPortions: 72,
+  costPerPortion: 3, packagingCost: 0, otherCosts: 0, purchaseNeeds: [],
+  missingPrices: [], items: [],
 };
 
 const approvedFc: YieldCatalogFactor = {
@@ -94,8 +97,8 @@ describe('DraftEditor', () => {
 
   it('mostra totais do servidor no rodapé', () => {
     render(<DraftEditor sheetId="s1" revisionId="r1" />);
-    expect(screen.getByText('R$ 72,00')).toBeInTheDocument();
-    expect(screen.getByText('R$ 3,00')).toBeInTheDocument();
+    expect(screen.getAllByText('R$ 72,00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('R$ 3,00').length).toBeGreaterThan(0);
   });
 
   it('avisa preço ausente sem esconder os totais', () => {
@@ -113,7 +116,7 @@ describe('DraftEditor', () => {
     });
     render(<DraftEditor sheetId="s1" revisionId="r1" />);
     expect(screen.getByRole('alert')).toHaveTextContent('Unidades incompatíveis');
-    expect(screen.getByText('R$ 72,00')).toBeInTheDocument();
+    expect(screen.getAllByText('R$ 72,00').length).toBeGreaterThan(0);
   });
 
   it('salva o rascunho com a quantidade digitada com vírgula', async () => {

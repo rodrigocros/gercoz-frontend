@@ -16,9 +16,12 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 
 const totals = (costTotal: number): SheetTotals => ({
-  targetUseful: 3.6, scale: 1, yieldWeight: 3.6, yieldUnit: 'KG',
-  standardPortion: 150, portionUnit: 'G', plannedPortions: 24, leftover: 0,
-  costTotal, costComplete: true, costPerPortion: 3, purchaseNeeds: [], missingPrices: [],
+  targetUseful: 3.6, usefulWeight: 3.6, scale: 1, yieldMode: 'FORMULATION',
+  yieldWeight: 3.6, yieldUnit: 'KG', standardPortion: 150, portionUnit: 'G',
+  plannedPortions: 24, leftover: 0, leftoverValue: 0,
+  costTotal, costComplete: true, costPerKgUseful: costTotal / 3.6,
+  costAssignedToPortions: costTotal, costPerPortion: 3,
+  packagingCost: 0, otherCosts: 0, purchaseNeeds: [], missingPrices: [], items: [],
 });
 
 const payloadA = { plannedPortions: 24 };

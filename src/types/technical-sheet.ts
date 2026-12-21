@@ -1,6 +1,10 @@
 export type Unit = 'G' | 'KG' | 'ML' | 'L' | 'UN';
 
-export type MeasurementBase = 'PB' | 'PL' | 'PC';
+export type MeasurementBase = 'PB' | 'PL' | 'PC' | 'DIRECT';
+
+export type YieldMode = 'FORMULATION' | 'COMPONENT';
+
+export type YieldRole = 'CONTRIBUTING' | 'AUXILIARY' | 'INCORPORATED';
 
 export type SheetItemKind = 'INGREDIENT' | 'SUBRECIPE';
 
@@ -41,6 +45,7 @@ export interface SheetItem {
   ingredientId: string | null;
   subrecipeRevisionId: string | null;
   base: MeasurementBase;
+  yieldRole?: YieldRole;
   quantity: number;
   unit: Unit;
   fc: number | null;
@@ -70,6 +75,7 @@ export interface TechnicalSheetRevision {
   status: RevisionStatus;
   yieldWeight: number | null;
   yieldUnit: Unit;
+  yieldMode?: YieldMode;
   standardPortion: number | null;
   portionUnit: Unit;
   plannedPortions: number | null;
@@ -126,20 +132,47 @@ export interface PurchaseNeed {
   unit: Unit;
 }
 
+export interface TotalsMemoryItem {
+  kind: SheetItemKind;
+  name: string;
+  yieldRole: YieldRole;
+  base: MeasurementBase;
+  inputQuantity: number;
+  inputUnit: Unit;
+  unit: Unit;
+  pb: number | null;
+  pl: number | null;
+  pc: number | null;
+  fc: number | null;
+  fco: number | null;
+  price: number | null;
+  priceOrigin: string | null;
+  lineCost: number | null;
+  children?: TotalsMemoryItem[];
+}
+
 export interface SheetTotals {
   targetUseful: number;
+  usefulWeight: number;
   scale: number;
+  yieldMode: YieldMode;
   yieldWeight: number | null;
   yieldUnit: Unit;
   standardPortion: number | null;
   portionUnit: Unit;
   plannedPortions: number | null;
   leftover: number | null;
+  leftoverValue: number;
   costTotal: number;
   costComplete: boolean;
+  costPerKgUseful: number | null;
+  costAssignedToPortions: number | null;
   costPerPortion: number | null;
+  packagingCost: number;
+  otherCosts: number;
   purchaseNeeds: PurchaseNeed[];
   missingPrices: string[];
+  items: TotalsMemoryItem[];
 }
 
 export interface RevisionItemPayload {
@@ -147,6 +180,7 @@ export interface RevisionItemPayload {
   ingredientId?: string;
   subrecipeRevisionId?: string;
   base: MeasurementBase;
+  yieldRole?: YieldRole;
   quantity: number;
   unit: Unit;
   fc?: number;
@@ -178,6 +212,7 @@ export interface RevisionAllergenPayload {
 export interface RevisionPayload {
   yieldWeight?: number;
   yieldUnit?: Unit;
+  yieldMode?: YieldMode;
   standardPortion?: number;
   portionUnit?: Unit;
   plannedPortions?: number;

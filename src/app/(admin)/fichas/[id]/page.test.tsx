@@ -36,9 +36,12 @@ beforeEach(() => {
   (useParams as jest.Mock).mockReturnValue({ id: 's1' });
   (useRouter as jest.Mock).mockReturnValue({ push: mockPush });
   (useRevisionTotals as jest.Mock).mockReturnValue({
-    data: { targetUseful: 3.6, scale: 1, yieldWeight: 3.6, yieldUnit: 'KG', standardPortion: 150,
-      portionUnit: 'G', plannedPortions: 24, leftover: 0, costTotal: 72, costComplete: true,
-      costPerPortion: 3, purchaseNeeds: [], missingPrices: [] },
+    data: { targetUseful: 3.6, usefulWeight: 3.6, scale: 1, yieldMode: 'FORMULATION',
+      yieldWeight: 3.6, yieldUnit: 'KG', standardPortion: 150,
+      portionUnit: 'G', plannedPortions: 24, leftover: 0, leftoverValue: 0,
+      costTotal: 72, costComplete: true, costPerKgUseful: 20,
+      costAssignedToPortions: 72, costPerPortion: 3, packagingCost: 0,
+      otherCosts: 0, purchaseNeeds: [], missingPrices: [], items: [] },
   });
   (useSubmitRevision as jest.Mock).mockReturnValue({ mutateAsync: mutations.submit, isPending: false });
   (useApproveRevision as jest.Mock).mockReturnValue({ mutateAsync: mutations.approve, isPending: false });

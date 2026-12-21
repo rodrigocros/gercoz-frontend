@@ -16,13 +16,13 @@ describe('buildRevisionPayload', () => {
       packagingCost: '', otherCosts: '0,50',
       items: [{
         kind: 'INGREDIENT' as const, ingredientId: 'ing-1', subrecipeRevisionId: null,
-        base: 'PC' as const, quantity: '1,25', unit: 'KG' as const, fc: '1,1', fco: '', notes: '',
+        base: 'PC' as const, yieldRole: 'CONTRIBUTING' as const, quantity: '1,25', unit: 'KG' as const, fc: '1,1', fco: '', notes: '',
       }],
     };
     expect(buildRevisionPayload(draft)).toEqual({
-      yieldWeight: 3.6, yieldUnit: 'KG', plannedPortions: 24, standardPortion: 150, portionUnit: 'G',
+      yieldWeight: 3.6, yieldUnit: 'KG', yieldMode: 'FORMULATION', plannedPortions: 24, standardPortion: 150, portionUnit: 'G',
       leftoverPolicy: 'ALL_TO_PORTIONS', otherCosts: 0.5,
-      items: [{ kind: 'INGREDIENT', ingredientId: 'ing-1', base: 'PC', quantity: 1.25, unit: 'KG', fc: 1.1 }],
+      items: [{ kind: 'INGREDIENT', ingredientId: 'ing-1', base: 'PC', yieldRole: 'CONTRIBUTING', quantity: 1.25, unit: 'KG', fc: 1.1 }],
       steps: [], allergens: [],
     });
   });
@@ -32,11 +32,11 @@ describe('buildRevisionPayload', () => {
       ...emptyDraft(),
       items: [{
         kind: 'SUBRECIPE' as const, ingredientId: null, subrecipeRevisionId: 'r1',
-        base: 'PB' as const, quantity: '1', unit: 'KG' as const, fc: '', fco: '', notes: '',
+        base: 'PB' as const, yieldRole: 'CONTRIBUTING' as const, quantity: '1', unit: 'KG' as const, fc: '', fco: '', notes: '',
       }],
     };
     expect(buildRevisionPayload(draft).items).toEqual([
-      { kind: 'SUBRECIPE', subrecipeRevisionId: 'r1', base: 'PB', quantity: 1, unit: 'KG' },
+      { kind: 'SUBRECIPE', subrecipeRevisionId: 'r1', base: 'PB', yieldRole: 'CONTRIBUTING', quantity: 1, unit: 'KG' },
     ]);
   });
 
@@ -46,7 +46,7 @@ describe('buildRevisionPayload', () => {
       items: [{
         rowKey: 'row-1', kind: 'SUBRECIPE' as const, ingredientId: null,
         subrecipeRevisionId: 'r1', subrecipeSheetId: 's1',
-        base: 'PB' as const, quantity: '1', unit: 'KG' as const, fc: '', fco: '', notes: '',
+        base: 'PB' as const, yieldRole: 'CONTRIBUTING' as const, quantity: '1', unit: 'KG' as const, fc: '', fco: '', notes: '',
       }],
       steps: [{
         rowKey: 'row-2', procedure: 'Refrigerar', parameter: '', controlPoint: '',
@@ -57,11 +57,43 @@ describe('buildRevisionPayload', () => {
       }],
     };
     expect(buildRevisionPayload(draft)).toEqual({
-      yieldUnit: 'KG', portionUnit: 'G', leftoverPolicy: 'ALL_TO_PORTIONS',
-      items: [{ kind: 'SUBRECIPE', subrecipeRevisionId: 'r1', base: 'PB', quantity: 1, unit: 'KG' }],
+      yieldUnit: 'KG', yieldMode: 'FORMULATION', portionUnit: 'G', leftoverPolicy: 'ALL_TO_PORTIONS',
+      items: [{ kind: 'SUBRECIPE', subrecipeRevisionId: 'r1', base: 'PB', yieldRole: 'CONTRIBUTING', quantity: 1, unit: 'KG' }],
       steps: [{ sortOrder: 0, procedure: 'Refrigerar' }],
       allergens: [{ name: 'Leite', crossContaminationRisk: true }],
     });
+  });
+
+  it('envia modo de rendimento e papel DIRECT como AUXILIARY por padrão', () => {
+    const draft = {
+      ...emptyDraft(),
+      yieldMode: 'COMPONENT' as const,
+      items: [{
+        kind: 'INGREDIENT' as const, ingredientId: 'agua', subrecipeRevisionId: null,
+        base: 'DIRECT' as const, yieldRole: 'CONTRIBUTING' as const, quantity: '2', unit: 'L' as const, fc: '', fco: '', notes: '',
+      }],
+    };
+    const payload = buildRevisionPayload(draft);
+    expect(payload.yieldMode).toBe('COMPONENT');
+    expect(payload.items?.[0]).toMatchObject({
+      base: 'DIRECT', yieldRole: 'AUXILIARY', quantity: 2, unit: 'L',
+    });
+  });
+
+  it('descarta FC/FCo ao enviar item de base direta', () => {
+    const draft = {
+      ...emptyDraft(),
+      items: [{
+        kind: 'INGREDIENT' as const, ingredientId: 'agua', subrecipeRevisionId: null,
+        base: 'DIRECT' as const, yieldRole: 'AUXILIARY' as const,
+        quantity: '2', unit: 'L' as const, fc: '1,1', fco: '0,9', fcoFactorId: 'f1',
+        notes: '',
+      }],
+    };
+    const payload = buildRevisionPayload(draft);
+    expect(payload.items?.[0]).not.toHaveProperty('fc');
+    expect(payload.items?.[0]).not.toHaveProperty('fco');
+    expect(payload.items?.[0]).not.toHaveProperty('fcoFactorId');
   });
 
   it('envia fc manual e fcoFactorId quando o fator de FCo foi escolhido', () => {
@@ -69,15 +101,15 @@ describe('buildRevisionPayload', () => {
       ...emptyDraft(),
       items: [{
         kind: 'INGREDIENT' as const, ingredientId: 'ing-1', subrecipeRevisionId: null,
-        base: 'PC' as const, quantity: '1', unit: 'KG' as const,
+        base: 'PC' as const, yieldRole: 'CONTRIBUTING' as const, quantity: '1', unit: 'KG' as const,
         fc: '1,1', fco: '0,8', notes: '',
         fcoFactorId: 'f2',
       }],
     };
     expect(buildRevisionPayload(draft).items).toEqual([
       {
-        kind: 'INGREDIENT', ingredientId: 'ing-1', base: 'PC', quantity: 1,
-        unit: 'KG', fc: 1.1, fcoFactorId: 'f2',
+        kind: 'INGREDIENT', ingredientId: 'ing-1', base: 'PC', yieldRole: 'CONTRIBUTING',
+        quantity: 1, unit: 'KG', fc: 1.1, fcoFactorId: 'f2',
       },
     ]);
   });
@@ -177,6 +209,7 @@ describe('sheetFactorConflicts', () => {
     ingredientId: 'ing-1',
     subrecipeRevisionId: null,
     base: 'PC',
+    yieldRole: 'CONTRIBUTING',
     quantity: '1',
     unit: 'KG',
     fc: '',

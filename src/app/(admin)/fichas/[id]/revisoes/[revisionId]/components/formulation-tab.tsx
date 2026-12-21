@@ -4,12 +4,19 @@ import { useState } from 'react';
 import type {
   MeasurementBase,
   SheetItemKind,
+  SheetTotals,
   Unit,
+  YieldRole,
 } from '@/types/technical-sheet';
 import type { YieldCatalogFactor } from '@/types/yields';
 import type { DraftAllergen, DraftItem, DraftState } from '@/lib/sheet-payload';
 import { nextRowKey } from '@/lib/sheet-payload';
 import { factorAppliesToBase, formatFactorValue } from '@/lib/yields';
+import { formatBRL, formatQuantity } from '@/lib/number';
+import {
+  measurementBaseLabel,
+  yieldRoleLabel,
+} from '@/components/calculation-memory';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -28,7 +35,19 @@ const BASES: { value: MeasurementBase; label: string }[] = [
   { value: 'PB', label: 'PB — peso bruto' },
   { value: 'PL', label: 'PL — peso líquido' },
   { value: 'PC', label: 'PC — peso cozido' },
+  { value: 'DIRECT', label: 'Direto — quantidade direta (água, óleo, sal)' },
 ];
+
+const YIELD_ROLES: { value: YieldRole; label: string }[] = [
+  { value: 'CONTRIBUTING', label: 'Contribuinte' },
+  { value: 'AUXILIARY', label: 'Auxiliar' },
+  { value: 'INCORPORATED', label: 'Incorporado' },
+];
+
+const rolesForBase = (base: MeasurementBase) =>
+  base === 'DIRECT'
+    ? YIELD_ROLES.filter((role) => role.value !== 'CONTRIBUTING')
+    : YIELD_ROLES;
 
 const UNITS: Unit[] = ['G', 'KG', 'ML', 'L', 'UN'];
 
@@ -41,6 +60,7 @@ interface FormulationTabProps {
   draft: DraftState;
   onChange: (next: DraftState) => void;
   factors?: YieldCatalogFactor[];
+  totals?: SheetTotals | null;
 }
 
 const blankItem = (): DraftItem => ({
@@ -50,6 +70,7 @@ const blankItem = (): DraftItem => ({
   subrecipeRevisionId: null,
   subrecipeSheetId: null,
   base: 'PC',
+  yieldRole: 'CONTRIBUTING',
   quantity: '',
   unit: 'KG',
   fc: '',
@@ -69,6 +90,7 @@ export default function FormulationTab({
   draft,
   onChange,
   factors = [],
+  totals = null,
 }: FormulationTabProps) {
   const [picker, setPicker] = useState<{
     index: number;
@@ -149,11 +171,13 @@ export default function FormulationTab({
     const setText = (value: string) =>
       updateItem(index, isFc ? { fc: value } : { fco: value });
 
-    const helper = isFc
-      ? 'Informe o fator de correção manualmente'
-      : item.base === 'PC'
-        ? 'Informe o FCo manualmente ou escolha um fator do catálogo'
-        : 'FCo só se aplica na base PC';
+    const helper = item.base === 'DIRECT'
+      ? `${label} não se aplica à base direta`
+      : isFc
+        ? 'Informe o fator de correção manualmente'
+        : item.base === 'PC'
+          ? 'Informe o FCo manualmente ou escolha um fator do catálogo'
+          : 'FCo só se aplica na base PC';
 
     return (
       <div className="space-y-1.5" key={field}>
@@ -230,6 +254,94 @@ export default function FormulationTab({
             ) : null}
           </>
         )}
+      </div>
+    );
+  };
+
+  const renderDerived = (index: number, row: number, item: DraftItem) => {
+    const memory = totals?.items?.[index] ?? null;
+    if (!memory) {
+      return (
+        <p className="text-xs text-muted-foreground">
+          Resultado do item {row}: aguardando cálculo…
+        </p>
+      );
+    }
+
+    const missingPrice = memory.kind === 'INGREDIENT' && memory.price === null;
+    const derived = [
+      ['Qtd informada', formatQuantity(memory.inputQuantity, memory.inputUnit)],
+      ['PB', memory.pb === null ? '—' : formatQuantity(memory.pb, memory.unit)],
+      ['PL', memory.pl === null ? '—' : formatQuantity(memory.pl, memory.unit)],
+      ['PC', memory.pc === null ? '—' : formatQuantity(memory.pc, memory.unit)],
+      [
+        'Preço',
+        missingPrice
+          ? 'Sem preço'
+          : memory.price === null
+            ? '—'
+            : formatBRL(memory.price),
+      ],
+      ['Origem', memory.priceOrigin ?? '—'],
+    ];
+
+    const isSubrecipe = item.kind === 'SUBRECIPE';
+    const roleOptions = rolesForBase(item.base);
+    const roleInvalid =
+      item.yieldRole === 'CONTRIBUTING' && !roleOptions.some((role) => role.value === 'CONTRIBUTING');
+
+    return (
+      <div className="space-y-2 rounded-md border border-border/60 p-2">
+        <p className="text-xs font-medium text-muted-foreground">
+          Resultado do item {row} — base {measurementBaseLabel(memory.base)} ·
+          papel {yieldRoleLabel(memory.yieldRole)}
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[40rem] text-left text-xs">
+            <thead>
+              <tr className="border-b border-border text-muted-foreground">
+                {derived.map(([label]) => (
+                  <th key={label} className="py-1 pr-3 font-medium">
+                    {label}
+                  </th>
+                ))}
+                <th className="py-1 font-medium">
+                  {isSubrecipe ? 'Subtotal' : 'Custo da linha'}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                {derived.map(([label, value]) => (
+                  <td
+                    key={label}
+                    className={`py-1 pr-3 ${
+                      label === 'Preço' && missingPrice
+                        ? 'font-medium text-destructive'
+                        : ''
+                    }`}
+                  >
+                    {value}
+                  </td>
+                ))}
+                <td
+                  className={`py-1 ${
+                    memory.lineCost === null ? 'text-destructive' : ''
+                  }`}
+                >
+                  {memory.lineCost === null
+                    ? '—'
+                    : formatBRL(memory.lineCost)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        {roleInvalid ? (
+          <p className="text-xs text-destructive">
+            Base direta não pode ser contribuinte; ajuste o papel para Auxiliar.
+          </p>
+        ) : null}
       </div>
     );
   };
@@ -333,7 +445,19 @@ export default function FormulationTab({
                     value={item.base}
                     items={BASES}
                     onValueChange={(next) =>
-                      updateItem(index, { base: next as MeasurementBase })
+                      updateItem(index, {
+                        base: next as MeasurementBase,
+                        ...(next === 'DIRECT'
+                          ? {
+                              fc: '',
+                              fco: '',
+                              fcoFactorId: null,
+                              ...(item.yieldRole === 'CONTRIBUTING'
+                                ? { yieldRole: 'AUXILIARY' as const }
+                                : {}),
+                            }
+                          : {}),
+                      })
                     }
                   >
                     <SelectTrigger
@@ -346,6 +470,31 @@ export default function FormulationTab({
                       {BASES.map((base) => (
                         <SelectItem key={base.value} value={base.value}>
                           {base.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="text-sm font-medium">Papel {row}</span>
+                  <Select
+                    value={item.yieldRole}
+                    items={rolesForBase(item.base)}
+                    onValueChange={(next) =>
+                      updateItem(index, { yieldRole: next as YieldRole })
+                    }
+                  >
+                    <SelectTrigger
+                      aria-label={`Papel ${row}`}
+                      className="h-11 w-full"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {rolesForBase(item.base).map((role) => (
+                        <SelectItem key={role.value} value={role.value}>
+                          {role.label}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -407,6 +556,8 @@ export default function FormulationTab({
               >
                 Remover item {row}
               </Button>
+
+              {renderDerived(index, row, item)}
             </li>
           );
         })}

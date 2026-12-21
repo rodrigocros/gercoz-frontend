@@ -5,6 +5,10 @@ import type { SheetTotals } from '@/types/technical-sheet';
 import { formatQuantity } from '@/lib/number';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  CalculationMemoryTable,
+  TotalsSummary,
+} from '@/components/calculation-memory';
 
 interface CostsTabProps {
   draft: DraftState;
@@ -47,6 +51,28 @@ export default function CostsTab({ draft, onChange, totals }: CostsTabProps) {
           />
         </div>
       </div>
+
+      <section className="space-y-2">
+        <h3 className="text-base font-semibold">Memória de cálculo</h3>
+        {totals ? (
+          <CalculationMemoryTable
+            items={totals.items}
+            packagingCost={totals.packagingCost}
+            otherCosts={totals.otherCosts}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Aguardando cálculo da formulação.
+          </p>
+        )}
+      </section>
+
+      {totals ? (
+        <section className="space-y-3">
+          <h3 className="text-base font-semibold">Totais da ficha</h3>
+          <TotalsSummary totals={totals} detailed />
+        </section>
+      ) : null}
 
       <section className="space-y-2">
         <h3 className="text-base font-semibold">Necessidade de compra</h3>

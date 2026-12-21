@@ -28,6 +28,7 @@ const toItemPayload = (item: SheetItem): RevisionItemPayload => {
   const payload: RevisionItemPayload = {
     kind: item.kind,
     base: item.base,
+    ...(item.yieldRole ? { yieldRole: item.yieldRole } : {}),
     quantity: item.quantity,
     unit: item.unit,
   };
@@ -94,6 +95,7 @@ export const buildCopyPayload = (
 
   if (revision.yieldWeight != null) payload.yieldWeight = revision.yieldWeight;
   payload.yieldUnit = revision.yieldUnit;
+  if (revision.yieldMode) payload.yieldMode = revision.yieldMode;
   if (revision.standardPortion != null) {
     payload.standardPortion = revision.standardPortion;
   }
