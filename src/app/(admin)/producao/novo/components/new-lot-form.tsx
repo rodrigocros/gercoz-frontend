@@ -10,7 +10,7 @@ import {
 } from '@/hooks/use-production';
 import { buildCreateInput, suggestedLotCode, validateNewLot } from '@/lib/production';
 import { extractApiError } from '@/lib/api-error';
-import { formatBRL, formatQuantity, parseDecimal } from '@/lib/number';
+import { formatQuantity, parseDecimal } from '@/lib/number';
 import {
   TotalsSummary,
   yieldModeLabel,
