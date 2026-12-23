@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { formatBRL } from '@/lib/number';
 
 interface Props {
   product: MenuItem;
@@ -30,7 +31,7 @@ export default function ProductCard({ product }: Props) {
         )}
         <div className="flex justify-between items-center text-sm">
           <span className="font-semibold text-green-700">
-            R$ {product.salePrice.toFixed(2)}
+            {formatBRL(product.salePrice)}
           </span>
           <span className="text-gray-400">{product.preparationTime} min</span>
         </div>

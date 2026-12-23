@@ -5,7 +5,9 @@ export type StockMovementType =
   | 'CONSUMPTION'
   | 'CONSUMPTION_REVERSAL'
   | 'PURCHASE'
-  | 'PURCHASE_REVERSAL';
+  | 'PURCHASE_REVERSAL'
+  | 'ADJUSTMENT'
+  | 'LOSS';
 
 export const STOCK_MOVEMENT_TYPES: {
   value: StockMovementType;
@@ -15,6 +17,8 @@ export const STOCK_MOVEMENT_TYPES: {
   { value: 'CONSUMPTION_REVERSAL', label: 'Estorno de consumo' },
   { value: 'PURCHASE', label: 'Compra' },
   { value: 'PURCHASE_REVERSAL', label: 'Estorno de compra' },
+  { value: 'ADJUSTMENT', label: 'Ajuste de inventário' },
+  { value: 'LOSS', label: 'Perda' },
 ];
 
 export const stockMovementLabel = (type: StockMovementType): string =>
@@ -36,6 +40,7 @@ export interface StockMovement {
   sheetRevisionId: string | null;
   purchaseId: string | null;
   purchaseInvoiceId: string | null;
+  deviationId?: string | null;
   notes: string | null;
   createdBy: string;
   createdAt: string;
@@ -52,6 +57,7 @@ export interface StockMovement {
     invoiceNumber: string | null;
     supplier?: { id: string; name: string } | null;
   } | null;
+  deviation?: { id: string; code: string } | null;
 }
 
 export interface StockMovementFilters {

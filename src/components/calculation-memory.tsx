@@ -5,7 +5,7 @@ import type {
   YieldMode,
   YieldRole,
 } from '@/types/technical-sheet';
-import { formatBRL, formatQuantity } from '@/lib/number';
+import { formatBRL, formatNumber, formatQuantity } from '@/lib/number';
 import { formatFactorValue } from '@/lib/yields';
 
 export const yieldRoleLabel = (role: YieldRole): string => {
@@ -174,7 +174,7 @@ export function CalculationMemoryTable({
   );
 }
 
-const formatScale = (scale: number): string => scale.toLocaleString('pt-BR');
+const formatScale = (scale: number): string => formatNumber(scale);
 
 export interface TotalsSummaryProps {
   totals: SheetTotals;

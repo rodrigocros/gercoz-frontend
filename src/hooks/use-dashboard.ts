@@ -10,7 +10,7 @@ export interface DashboardProduct {
   margin: number;
   marginPct: number;
   roi: number;
-  classification: 'ALTO' | 'MEDIO' | 'BAIXO';
+  classification: 'ALTO' | 'MEDIO' | 'BAIXO' | 'SEM_CUSTO';
 }
 
 export interface StockAlert {
@@ -23,21 +23,24 @@ export interface StockAlert {
 
 export interface DashboardSummary {
   totalProducts: number;
+  noCostCount?: number;
   avgMarginPct: number;
   avgRoi: number;
+  highMarginCount?: number;
+  mediumMarginCount?: number;
   lowMarginCount: number;
   stockAlerts: StockAlert[];
 }
 
 export const useDashboardProducts = () =>
-  useQuery({
+  useQuery<DashboardProduct[]>({
     queryKey: ['dashboard', 'products'],
     queryFn: () => api.get('/dashboard/products').then((r) => r.data),
     staleTime: 60_000,
   });
 
 export const useDashboardSummary = () =>
-  useQuery({
+  useQuery<DashboardSummary>({
     queryKey: ['dashboard', 'summary'],
     queryFn: () => api.get('/dashboard/summary').then((r) => r.data),
     staleTime: 60_000,

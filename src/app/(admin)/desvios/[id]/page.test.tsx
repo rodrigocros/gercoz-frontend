@@ -9,6 +9,10 @@ import type { DeviationDetail } from '@/types/deviation';
 jest.mock('@/hooks/use-deviations', () => ({
   useDeviation: jest.fn(),
   useTransitionDeviation: jest.fn(),
+  useGenerateDeviationMovement: jest.fn(() => ({
+    mutateAsync: jest.fn(),
+    isPending: false,
+  })),
 }));
 
 jest.mock('next/navigation', () => ({ useParams: jest.fn() }));
@@ -41,6 +45,8 @@ const detail: DeviationDetail = {
   openedAt: '2026-12-10T08:00:00.000Z',
   orderId: 'order-1',
   order: { id: 'order-1', code: 'LOTE-1' },
+  ingredientId: null,
+  ingredient: null,
   originStep: 'Cocção',
   impactedQuantity: 5,
   impactedUnit: 'KG',

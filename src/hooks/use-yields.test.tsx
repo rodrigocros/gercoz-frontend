@@ -25,7 +25,13 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 describe('use-yields (leitura)', () => {
   it('lista o catálogo com filtros', async () => {
     (api.get as jest.Mock).mockResolvedValueOnce({
-      data: [{ id: 'UFCG-128' }],
+      data: {
+        items: [{ id: 'UFCG-128' }],
+        total: 1,
+        page: 1,
+        pageSize: 50,
+        totalPages: 1,
+      },
     });
     const { result } = renderHook(
       () => useCatalogFactors({ categoryId: 'cat-1', search: 'frango' }),
@@ -35,7 +41,7 @@ describe('use-yields (leitura)', () => {
     expect(api.get).toHaveBeenCalledWith('/yields/catalog', {
       params: { categoryId: 'cat-1', search: 'frango' },
     });
-    expect(result.current.data?.[0].id).toBe('UFCG-128');
+    expect(result.current.data?.items[0].id).toBe('UFCG-128');
   });
 
   it('carrega metadados do catálogo', async () => {

@@ -37,6 +37,8 @@ const detail: DeviationDetail = {
   openedAt: '2026-12-10T08:00:00.000Z',
   orderId: 'order-1',
   order: { id: 'order-1', code: 'LOTE-1' },
+  ingredientId: null,
+  ingredient: null,
   originStep: 'Cocção',
   impactedQuantity: 5,
   impactedUnit: 'KG',

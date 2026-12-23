@@ -1,12 +1,12 @@
 import type { Unit, YieldMode } from '@/types/technical-sheet';
+import { formatNumber } from './number';
 
 export interface YieldPcCoherence {
   status: 'ok' | 'warning' | 'blocked';
   message: string | null;
 }
 
-const formatValue = (value: number): string =>
-  value.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+const formatValue = (value: number): string => formatNumber(value, 4);
 
 export const yieldPcCoherence = (input: {
   yieldMode?: YieldMode | null;

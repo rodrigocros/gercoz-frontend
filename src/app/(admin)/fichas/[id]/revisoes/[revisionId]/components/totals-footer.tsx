@@ -1,4 +1,4 @@
-import { formatBRL, formatQuantity } from '@/lib/number';
+import { formatBRL, formatNumber, formatQuantity } from '@/lib/number';
 import type { SheetTotals } from '@/types/technical-sheet';
 
 interface TotalsFooterProps {
@@ -7,7 +7,7 @@ interface TotalsFooterProps {
   error: string | null;
 }
 
-const formatScale = (scale: number): string => scale.toLocaleString('pt-BR');
+const formatScale = (scale: number): string => formatNumber(scale);
 
 const TotalsItem = ({ label, value }: { label: string; value: string }) => (
   <div className="flex flex-col">

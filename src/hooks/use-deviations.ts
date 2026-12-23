@@ -1,8 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { invalidateInventoryQueries } from '@/lib/invalidation';
 import type {
   CloseDeviationInput,
   CreateDeviationInput,
+  GenerateDeviationMovementInput,
   DeviationDetail,
   DeviationListFilters,
   DeviationSummary,
@@ -53,6 +55,21 @@ export const useVerifyDeviation = () => {
     mutationFn: ({ id, ...input }: VerifyDeviationInput & { id: string }) =>
       api.post(`/deviations/${id}/verify`, input).then((r) => r.data),
     onSuccess: () => invalidateDeviations(qc),
+  });
+};
+
+export const useGenerateDeviationMovement = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...input
+    }: GenerateDeviationMovementInput & { id: string }) =>
+      api.post(`/deviations/${id}/stock-movement`, input).then((r) => r.data),
+    onSuccess: () => {
+      invalidateDeviations(qc);
+      invalidateInventoryQueries(qc);
+    },
   });
 };
 

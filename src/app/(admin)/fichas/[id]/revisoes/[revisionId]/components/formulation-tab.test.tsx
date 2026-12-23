@@ -4,9 +4,11 @@ import FormulationTab from './formulation-tab';
 import type { DraftItem } from '@/lib/sheet-payload';
 import { emptyDraft } from '@/lib/sheet-payload';
 import { useIngredients } from '@/hooks/use-ingredients';
+import { useCatalogFactors } from '@/hooks/use-yields';
 import type { YieldCatalogFactor } from '@/types/yields';
 
 jest.mock('@/hooks/use-ingredients');
+jest.mock('@/hooks/use-yields', () => ({ useCatalogFactors: jest.fn() }));
 jest.mock('@/hooks/use-technical-sheets', () => ({
   useTechnicalSheets: () => ({ data: [] }),
   useTechnicalSheetRevisions: () => ({ data: [] }),
@@ -75,6 +77,14 @@ beforeEach(() => {
   jest.clearAllMocks();
   (useIngredients as jest.Mock).mockReturnValue({
     data: [{ id: 'ing-1', name: 'Frango inteiro', unit: 'KG', isActive: true }],
+  });
+});
+
+beforeEach(() => {
+  (useCatalogFactors as jest.Mock).mockReturnValue({
+    data: { items: [], total: 0, page: 1, pageSize: 20, totalPages: 1 },
+    isLoading: false,
+    isFetching: false,
   });
 });
 

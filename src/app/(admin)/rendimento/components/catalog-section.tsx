@@ -8,6 +8,7 @@ import {
 } from '@/hooks/use-yields';
 import type { CatalogFilters, YieldCatalogFactor } from '@/types/yields';
 import { formatFactorValue } from '@/lib/yields';
+import { formatPercent } from '@/lib/number';
 import { extractApiError } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,14 +31,6 @@ import {
 import CatalogFactorDialog from './catalog-factor-dialog';
 import TestRecordBadge from '@/components/test-record-badge';
 
-const percentFormatter = new Intl.NumberFormat('pt-BR', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-const formatPercent = (value: number): string =>
-  `${percentFormatter.format(value)}%`;
-
 const formatRange = (min: number | null, max: number | null): string => {
   if (min === null && max === null) return '—';
   if (min !== null && max !== null) {
@@ -54,6 +47,7 @@ export default function CatalogSection() {
   const [methodId, setMethodId] = useState('');
   const [factorTypeId, setFactorTypeId] = useState('');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<YieldCatalogFactor | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -66,18 +60,31 @@ export default function CatalogSection() {
   const methods = meta?.methods ?? [];
   const factorTypes = meta?.factorTypes ?? [];
 
+  const pageSize = 50;
   const params: CatalogFilters = {
     ...(categoryId ? { categoryId } : {}),
     ...(foodId ? { foodId } : {}),
     ...(methodId ? { methodId } : {}),
     ...(factorTypeId ? { factorTypeId } : {}),
     ...(search.trim() ? { search: search.trim() } : {}),
+    page,
+    pageSize,
   };
-  const { data: factors = [], isLoading } = useCatalogFactors(params);
+  const { data: catalogPage, isLoading } = useCatalogFactors(params);
+  const factors = Array.isArray(catalogPage)
+    ? catalogPage
+    : catalogPage?.items ?? [];
+  const total = Array.isArray(catalogPage)
+    ? catalogPage.length
+    : catalogPage?.total ?? factors.length;
+  const totalPages = Array.isArray(catalogPage)
+    ? Math.max(1, Math.ceil(catalogPage.length / pageSize))
+    : catalogPage?.totalPages ?? Math.max(1, Math.ceil(total / pageSize));
   const remove = useDeleteCatalogFactor();
 
   const handleCategoryChange = (value: string) => {
     setCategoryId(value);
+    setPage(1);
     if (value && foodId) {
       const selectedFood = meta?.foods.find((food) => food.id === foodId);
       if (selectedFood && !selectedFood.categoryIds.includes(value)) {
@@ -147,7 +154,10 @@ export default function CatalogSection() {
               })),
             ]}
             value={foodId || null}
-            onValueChange={(value) => setFoodId((value as string) ?? '')}
+            onValueChange={(value) => {
+              setFoodId((value as string) ?? '');
+              setPage(1);
+            }}
           >
             <SelectTrigger id="catalog-food" className="h-11 w-full">
               <SelectValue placeholder="Todos" />
@@ -171,7 +181,10 @@ export default function CatalogSection() {
               ...methods.map((item) => ({ label: item.name, value: item.id })),
             ]}
             value={methodId || null}
-            onValueChange={(value) => setMethodId((value as string) ?? '')}
+            onValueChange={(value) => {
+              setMethodId((value as string) ?? '');
+              setPage(1);
+            }}
           >
             <SelectTrigger id="catalog-method" className="h-11 w-full">
               <SelectValue placeholder="Todos" />
@@ -198,7 +211,10 @@ export default function CatalogSection() {
               })),
             ]}
             value={factorTypeId || null}
-            onValueChange={(value) => setFactorTypeId((value as string) ?? '')}
+            onValueChange={(value) => {
+              setFactorTypeId((value as string) ?? '');
+              setPage(1);
+            }}
           >
             <SelectTrigger id="catalog-factor-type" className="h-11 w-full">
               <SelectValue placeholder="Todos" />
@@ -221,7 +237,10 @@ export default function CatalogSection() {
             className="h-11"
             placeholder="Alimento, descrição, código..."
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
           />
         </div>
 
@@ -294,7 +313,7 @@ export default function CatalogSection() {
                     <TableCell>{factor.factorType.name}</TableCell>
                     <TableCell>{formatFactorValue(factor.fator)}</TableCell>
                     <TableCell>
-                      {formatPercent(factor.rendimentoPercentual)}
+                      {formatPercent(factor.rendimentoPercentual, 2)}
                     </TableCell>
                     <TableCell>
                       {factor.sampleSize ?? '—'}
@@ -371,6 +390,35 @@ export default function CatalogSection() {
           </Table>
         </div>
       )}
+
+      {total > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <p className="text-muted-foreground">
+            {total} {total === 1 ? 'fator' : 'fatores'} · página {page} de{' '}
+            {totalPages}
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              disabled={page <= 1 || isLoading}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+            >
+              Anterior
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              disabled={page >= totalPages || isLoading}
+              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+            >
+              Próxima
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {formOpen ? (
         <CatalogFactorDialog

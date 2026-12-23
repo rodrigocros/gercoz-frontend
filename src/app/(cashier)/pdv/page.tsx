@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
+import { formatBRL } from '@/lib/number';
 
 export default function PdvPage() {
   const { data: menu = [] } = useMenu();
@@ -99,9 +100,9 @@ export default function PdvPage() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-4rem)]">
-      <div className="flex-1 overflow-y-auto p-4 border-r">
-        <div className="flex gap-3 mb-4 items-center">
+    <div className="flex flex-col md:flex-row md:h-[calc(100vh-4rem)]">
+      <div className="flex-1 border-b p-4 md:overflow-y-auto md:border-b-0 md:border-r">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
           <div className="flex gap-2">
             <Button
               size="sm"
@@ -133,11 +134,11 @@ export default function PdvPage() {
             placeholder="Buscar produto..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="ml-auto w-48 h-8"
+            className="h-9 w-full sm:ml-auto sm:w-48"
           />
         </div>
 
-        <Tabs value={activeCategory} onValueChange={setActiveCategory} className="mb-3">
+        <Tabs value={activeCategory} onValueChange={setActiveCategory} className="mb-3 max-w-full overflow-x-auto">
           <TabsList>
             <TabsTrigger value="all">Todos</TabsTrigger>
             {categories.map((c: { id: string; name: string }) => (
@@ -148,16 +149,16 @@ export default function PdvPage() {
           </TabsList>
         </Tabs>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {filteredMenu.map((item: MenuItem) => (
             <button
               key={item.id}
               onClick={() => addToCart(item)}
-              className="border rounded-lg p-3 text-left hover:bg-gray-50 active:scale-95 transition-transform"
+              className="min-w-0 rounded-lg border p-3 text-left transition-transform hover:bg-gray-50 active:scale-95"
             >
               <p className="font-medium text-sm">{item.name}</p>
               <p className="text-green-700 font-semibold text-sm mt-1">
-                R$ {item.salePrice.toFixed(2)}
+                {formatBRL(item.salePrice)}
               </p>
               {cartItems.find((i) => i.productId === item.id) && (
                 <Badge variant="secondary" className="mt-1 text-xs">
@@ -169,7 +170,7 @@ export default function PdvPage() {
         </div>
       </div>
 
-      <div className="w-80 p-4">
+      <div className="w-full p-4 md:w-80 md:shrink-0">
         <Cart
           items={cartItems}
           discount={discount}

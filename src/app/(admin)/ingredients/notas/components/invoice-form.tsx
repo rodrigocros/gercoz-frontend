@@ -17,6 +17,7 @@ import type { Unit } from '@/types/technical-sheet';
 import { todayLocalISO } from '@/lib/date-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import SearchableSelect from '@/components/searchable-select';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -393,29 +394,19 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
                     <Label htmlFor={`invoice-item-ingredient-${index}`}>
                       Insumo {rowNumber} *
                     </Label>
-                    <Select
-                      items={ingredientOptions}
+                    <SearchableSelect
+                      id={`invoice-item-ingredient-${index}`}
+                      ariaLabel={`Insumo ${rowNumber}`}
                       value={row.ingredientId || null}
-                      onValueChange={(value) =>
-                        updateItem(index, 'ingredientId', (value as string) ?? '')
+                      options={ingredientOptions}
+                      placeholder="Selecione o insumo"
+                      searchPlaceholder="Buscar insumo..."
+                      emptyMessage="Nenhum insumo encontrado."
+                      invalid={!!errors[`items.${index}.ingredientId`]}
+                      onChange={(value) =>
+                        updateItem(index, 'ingredientId', value)
                       }
-                    >
-                      <SelectTrigger
-                        id={`invoice-item-ingredient-${index}`}
-                        className="h-11 w-full"
-                        aria-label={`Insumo ${rowNumber}`}
-                        aria-invalid={!!errors[`items.${index}.ingredientId`]}
-                      >
-                        <SelectValue placeholder="Selecione o insumo" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ingredientOptions.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    />
                     <FieldError
                       message={errors[`items.${index}.ingredientId`]}
                     />

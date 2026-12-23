@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatDistanceToNow } from 'date-fns';
+import { formatBRL } from '@/lib/number';
 import { ptBR } from 'date-fns/locale';
 
 const statusConfig: Record<string, { label: string; variant: 'default' | 'secondary' | 'destructive'; className?: string }> = {
@@ -52,14 +53,14 @@ export default function OrderCard({ order }: Props) {
                 {item.quantity}× {item.name}
               </span>
               <span className="text-gray-500">
-                R$ {(item.unitPrice * item.quantity).toFixed(2)}
+                {formatBRL(item.unitPrice * item.quantity)}
               </span>
             </li>
           ))}
         </ul>
         <div className="flex justify-between font-semibold text-sm border-t pt-2">
           <span>Total</span>
-          <span>R$ {order.total.toFixed(2)}</span>
+          <span>{formatBRL(order.total)}</span>
         </div>
         {order.status === 'READY' && (
           <Button

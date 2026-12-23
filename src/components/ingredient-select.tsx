@@ -2,13 +2,7 @@
 
 import { useIngredients } from '@/hooks/use-ingredients';
 import type { Ingredient } from '@/hooks/use-ingredients';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import SearchableSelect from '@/components/searchable-select';
 
 interface IngredientSelectProps {
   value: string | null;
@@ -23,27 +17,20 @@ export default function IngredientSelect({
 }: IngredientSelectProps) {
   const { data } = useIngredients({ isActive: true });
   const ingredients = (data ?? []) as Ingredient[];
-  const items = ingredients.map((ingredient) => ({
+  const options = ingredients.map((ingredient) => ({
     label: ingredient.name,
     value: ingredient.id,
   }));
 
   return (
-    <Select
-      items={items}
+    <SearchableSelect
       value={value}
-      onValueChange={(next) => onChange(next as string)}
-    >
-      <SelectTrigger aria-label={ariaLabel} className="h-11 w-full">
-        <SelectValue placeholder="Selecione o insumo" />
-      </SelectTrigger>
-      <SelectContent>
-        {ingredients.map((ingredient) => (
-          <SelectItem key={ingredient.id} value={ingredient.id}>
-            {ingredient.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      onChange={onChange}
+      options={options}
+      ariaLabel={ariaLabel}
+      placeholder="Selecione o insumo"
+      searchPlaceholder="Digite para buscar..."
+      emptyMessage="Nenhum insumo encontrado."
+    />
   );
 }

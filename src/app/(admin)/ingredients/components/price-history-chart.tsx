@@ -27,6 +27,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { format } from 'date-fns';
+import { formatBRL, formatNumber } from '@/lib/number';
 import {
   filterPriceHistory,
   pivotBySupplier,
@@ -52,11 +53,7 @@ const MONTH_LABELS = [
 
 const ALL = 'all';
 
-const formatBRL = (value: number) =>
-  value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-const formatAxisBRL = (value: number) =>
-  `R$ ${value.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}`;
 
 interface Props {
   history: PriceHistoryPoint[];
@@ -165,7 +162,7 @@ export default function PriceHistoryChart({ history, ingredientName }: Props) {
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                 <YAxis
-                  tickFormatter={(v) => formatAxisBRL(v)}
+                  tickFormatter={(v) => `R$ ${formatNumber(Number(v), 0)}`}
                   tick={{ fontSize: 11 }}
                   width={60}
                 />

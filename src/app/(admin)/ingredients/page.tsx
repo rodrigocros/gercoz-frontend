@@ -23,8 +23,12 @@ import IngredientForm from './components/ingredient-form';
 import PurchaseForm from './components/purchase-form';
 import PriceHistoryChart from './components/price-history-chart';
 import PurchaseHistory from './components/purchase-history';
+import StockManualDialog from './components/stock-manual-dialog';
+import type { StockManualMode } from './components/stock-manual-dialog';
 import { useIngredientPurchases, useDeletePurchase } from '@/hooks/use-purchases';
 import TestRecordBadge from '@/components/test-record-badge';
+import { formatBRL, formatQuantity } from '@/lib/number';
+import type { Unit } from '@/types/technical-sheet';
 
 function PriceHistoryDialogContent({
   ingredientId,
@@ -78,6 +82,10 @@ export default function IngredientsPage() {
   const [historyFor, setHistoryFor] = useState<Ingredient | null>(null);
   const [purchaseFor, setPurchaseFor] = useState<Ingredient | null>(null);
   const [purchaseHistoryFor, setPurchaseHistoryFor] = useState<Ingredient | null>(null);
+  const [manualStock, setManualStock] = useState<{
+    ingredient: Ingredient;
+    mode: StockManualMode;
+  } | null>(null);
   const deleteIngredient = useDeleteIngredient();
 
   const filtered = ingredients.filter((i: Ingredient) =>
@@ -86,7 +94,7 @@ export default function IngredientsPage() {
 
   return (
     <div className="p-6">
-      <div className="flex justify-between items-center mb-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Insumos</h1>
         <div className="flex flex-wrap items-center gap-3">
           <Link
@@ -105,7 +113,7 @@ export default function IngredientsPage() {
             placeholder="Buscar..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-48"
+            className="w-full sm:w-48"
           />
           <Button
             onClick={() => {
@@ -144,16 +152,16 @@ export default function IngredientsPage() {
                   </span>
                 </TableCell>
                 <TableCell>{ing.unit}</TableCell>
-                <TableCell>R$ {ing.costPrice.toFixed(2)}</TableCell>
+                <TableCell>{formatBRL(ing.costPrice)}</TableCell>
                 <TableCell>
                   <span className="flex items-center gap-2">
-                    {ing.stock}
+                    {formatQuantity(ing.stock, ing.unit as Unit)}
                     {ing.stock <= ing.minStock && (
                       <Badge variant="destructive">Baixo</Badge>
                     )}
                   </span>
                 </TableCell>
-                <TableCell>{ing.minStock}</TableCell>
+                <TableCell>{formatQuantity(ing.minStock, ing.unit as Unit)}</TableCell>
                 <TableCell>{ing.supplier?.name || '—'}</TableCell>
                 <TableCell>
                   <Badge variant={ing.isActive ? 'default' : 'secondary'}>
@@ -192,6 +200,24 @@ export default function IngredientsPage() {
                       onClick={() => setPurchaseHistoryFor(ing)}
                     >
                       Histórico de Compras
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setManualStock({ ingredient: ing, mode: 'adjustment' })
+                      }
+                    >
+                      Ajustar inventário
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setManualStock({ ingredient: ing, mode: 'loss' })
+                      }
+                    >
+                      Registrar perda
                     </Button>
                     <Button
                       size="sm"
@@ -241,6 +267,12 @@ export default function IngredientsPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      <StockManualDialog
+        ingredient={manualStock?.ingredient ?? null}
+        mode={manualStock?.mode ?? 'adjustment'}
+        onClose={() => setManualStock(null)}
+      />
 
       <Dialog
         open={!!purchaseHistoryFor}

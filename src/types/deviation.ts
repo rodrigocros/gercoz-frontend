@@ -15,6 +15,14 @@ export interface DeviationOrderRef {
   status?: ProductionStatus;
 }
 
+export interface DeviationIngredientRef {
+  id: string;
+  name: string;
+  unit: string;
+}
+
+export type DeviationMovementType = 'LOSS' | 'ADJUSTMENT';
+
 export interface DeviationSummary {
   id: string;
   code: string;
@@ -26,6 +34,7 @@ export interface DeviationSummary {
   newDueAt: string | null;
   openedAt: string;
   order: DeviationOrderRef | null;
+  ingredient: DeviationIngredientRef | null;
 }
 
 export interface DeviationEvent {
@@ -41,6 +50,8 @@ export interface DeviationEvent {
 export interface DeviationDetail extends Omit<DeviationSummary, 'order'> {
   orderId: string | null;
   order: DeviationOrderRef | null;
+  ingredientId: string | null;
+  ingredient: DeviationIngredientRef | null;
   originStep: string | null;
   impactedQuantity: number | null;
   impactedUnit: string | null;
@@ -72,6 +83,7 @@ export interface DeviationListFilters {
 
 export interface CreateDeviationInput {
   orderId?: string;
+  ingredientId?: string;
   originStep?: string;
   requirement: string;
   severity: Severity;
@@ -110,6 +122,7 @@ export interface CloseDeviationInput {
 
 export interface CreateDeviationValues {
   orderId: string;
+  ingredientId: string;
   originStep: string;
   requirement: string;
   severity: Severity | '';
@@ -139,5 +152,17 @@ export interface VerifyDeviationValues {
 
 export interface CloseDeviationValues {
   disposition: string;
+  notes: string;
+}
+
+export interface GenerateDeviationMovementInput {
+  type: DeviationMovementType;
+  quantity: number;
+  notes?: string;
+}
+
+export interface GenerateDeviationMovementValues {
+  type: DeviationMovementType;
+  quantity: string;
   notes: string;
 }

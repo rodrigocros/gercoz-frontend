@@ -1,7 +1,11 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactNode } from 'react';
-import { useIngredients } from './use-ingredients';
+import {
+  useAdjustStock,
+  useIngredients,
+  useRegisterStockLoss,
+} from './use-ingredients';
 import { api } from '@/lib/api';
 
 jest.mock('@/lib/api', () => ({ api: { get: jest.fn(), post: jest.fn() } }));
@@ -21,5 +25,35 @@ describe('useIngredients', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(api.get).toHaveBeenCalledWith('/ingredients', { params: undefined });
     expect(result.current.data).toHaveLength(1);
+  });
+});
+
+describe('movimentação manual de estoque', () => {
+  it('ajusta inventário pelo endpoint de ajuste', async () => {
+    const qc = new QueryClient();
+    const invalidate = jest.spyOn(qc, 'invalidateQueries');
+    (api.post as jest.Mock).mockResolvedValueOnce({ data: { id: 'mov-1' } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useAdjustStock('ing-1'), { wrapper });
+    await result.current.mutateAsync({ quantity: 8, reason: 'Contagem' });
+    expect(api.post).toHaveBeenCalledWith('/ingredients/ing-1/stock/adjustment', {
+      quantity: 8,
+      reason: 'Contagem',
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['stock-movements'] });
+  });
+
+  it('registra perda pelo endpoint de perda', async () => {
+    (api.post as jest.Mock).mockResolvedValueOnce({ data: { id: 'mov-2' } });
+    const { result } = renderHook(() => useRegisterStockLoss('ing-1'), {
+      wrapper,
+    });
+    await result.current.mutateAsync({ quantity: 1.5, reason: 'Quebra' });
+    expect(api.post).toHaveBeenCalledWith('/ingredients/ing-1/stock/loss', {
+      quantity: 1.5,
+      reason: 'Quebra',
+    });
   });
 });

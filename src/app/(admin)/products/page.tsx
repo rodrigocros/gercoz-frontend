@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { useProducts, useDeleteProduct, useCategories, useProduct } from '@/hooks/use-products';
+import { useProducts, useDeleteProduct, useCategories, useProduct, useUpdateProduct } from '@/hooks/use-products';
 import type { Product, Category } from '@/hooks/use-products';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ProductForm from './components/product-form';
 import FichaTecnicaModal from './components/ficha-tecnica-modal';
 import TestRecordBadge from '@/components/test-record-badge';
+import { formatBRL, formatPercent } from '@/lib/number';
 
 function getMarginVariant(
   costPrice: number,
@@ -26,6 +27,7 @@ export default function ProductsPage() {
   const { data: products = [], isLoading } = useProducts();
   const { data: categories = [] } = useCategories();
   const deleteProduct = useDeleteProduct();
+  const updateProduct = useUpdateProduct();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const { data: editingProduct } = useProduct(editingId ?? '');
@@ -39,7 +41,7 @@ export default function ProductsPage() {
 
   return (
     <div className="p-6">
-      <div className="flex justify-between items-center mb-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Produtos</h1>
         <Button
           onClick={() => {
@@ -70,13 +72,19 @@ export default function ProductsPage() {
             <Card key={product.id} className="relative">
               <CardHeader className="pb-2">
                 <div className="flex justify-between items-start">
-                  <CardTitle className="flex items-center gap-2 text-base">
+                  <CardTitle className="flex flex-wrap items-center gap-2 text-base">
                     {product.name}
+                    {!product.isActive ? (
+                      <Badge variant="secondary">Rascunho</Badge>
+                    ) : null}
                     <TestRecordBadge values={[product.name]} />
                   </CardTitle>
                   <Badge variant={getMarginVariant(product.costPrice, product.salePrice)}>
                     {product.salePrice > 0
-                      ? `${(((product.salePrice - product.costPrice) / product.salePrice) * 100).toFixed(0)}%`
+                      ? formatPercent(
+                          ((product.salePrice - product.costPrice) / product.salePrice) * 100,
+                          0,
+                        )
                       : 'N/A'}
                   </Badge>
                 </div>
@@ -87,20 +95,32 @@ export default function ProductsPage() {
               <CardContent>
                 <div className="flex justify-between text-sm mb-3">
                   <span className="text-gray-500">
-                    Custo: R$ {product.costPrice.toFixed(2)}
+                    Custo: {formatBRL(product.costPrice)}
                   </span>
                   <span className="font-semibold">
-                    Venda: R$ {product.salePrice.toFixed(2)}
+                    Venda: {formatBRL(product.salePrice)}
                   </span>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {!product.isActive ? (
+                    <Button
+                      size="sm"
+                      className="w-full"
+                      onClick={() =>
+                        updateProduct.mutate({ id: product.id, isActive: true })
+                      }
+                      disabled={updateProduct.isPending}
+                    >
+                      Publicar no cardápio
+                    </Button>
+                  ) : null}
                   <Button
                     size="sm"
                     variant="outline"
                     className="flex-1"
                     onClick={() => setFichaTecnicaId(product.id)}
                   >
-                    Ficha Tecnica
+                    Ficha Técnica
                   </Button>
                   <Button
                     size="sm"
@@ -127,7 +147,7 @@ export default function ProductsPage() {
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-3xl">
+        <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
           <ProductForm
             key={editingId ?? 'new'}
             product={editingId ? (editingProduct as Product ?? null) : null}

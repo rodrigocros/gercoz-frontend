@@ -28,6 +28,24 @@ describe('useProducts', () => {
     });
     const { result } = renderHook(() => useCategories(), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data[0].name).toBe('Pizzas');
+    expect(result.current.data?.[0].name).toBe('Pizzas');
+  });
+});
+
+describe('useCategories deduplicação', () => {
+  it('remove categorias duplicadas por nome normalizado', async () => {
+    (api.get as jest.Mock).mockResolvedValueOnce({
+      data: [
+        { id: 'c1', name: 'Pizzas' },
+        { id: 'c2', name: ' pizzas ' },
+        { id: 'c3', name: 'Bebidas' },
+      ],
+    });
+    const { result } = renderHook(() => useCategories(), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.map((c) => c.name)).toEqual([
+      'Pizzas',
+      'Bebidas',
+    ]);
   });
 });

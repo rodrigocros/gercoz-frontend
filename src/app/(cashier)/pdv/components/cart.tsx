@@ -2,6 +2,7 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatBRL } from '@/lib/number';
 
 export interface CartItem {
   productId: string;
@@ -36,10 +37,10 @@ export default function Cart({
   const total = Math.max(0, subtotal - discount);
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col md:h-full">
       <h2 className="text-lg font-semibold mb-3">Carrinho</h2>
 
-      <div className="flex-1 overflow-y-auto space-y-3">
+      <div className="flex-1 space-y-3 md:overflow-y-auto">
         {items.length === 0 && (
           <p className="text-gray-400 text-sm text-center py-6">
             Nenhum item adicionado.
@@ -48,7 +49,7 @@ export default function Cart({
         {items.map((item) => (
           <div key={item.productId} className="border rounded p-2 space-y-1">
             <div className="flex justify-between items-center">
-              <span className="text-sm font-medium">{item.name}</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-medium">{item.name}</span>
               <button
                 onClick={() => onRemove(item.productId)}
                 className="text-red-400 text-xs hover:text-red-600"
@@ -75,7 +76,7 @@ export default function Cart({
                 +
               </Button>
               <span className="text-sm text-gray-500 ml-auto">
-                R$ {(item.unitPrice * item.quantity).toFixed(2)}
+                {formatBRL(item.unitPrice * item.quantity)}
               </span>
             </div>
             <Input
@@ -91,7 +92,7 @@ export default function Cart({
       <div className="border-t pt-3 space-y-2 mt-3">
         <div className="flex justify-between text-sm">
           <span className="text-gray-500">Subtotal</span>
-          <span>R$ {subtotal.toFixed(2)}</span>
+          <span>{formatBRL(subtotal)}</span>
         </div>
         <div className="flex items-center gap-2">
           <Label className="text-sm text-gray-500 shrink-0">Desconto R$</Label>
@@ -106,7 +107,7 @@ export default function Cart({
         </div>
         <div className="flex justify-between font-bold">
           <span>Total</span>
-          <span>R$ {total.toFixed(2)}</span>
+          <span>{formatBRL(total)}</span>
         </div>
         <Button
           className="w-full"

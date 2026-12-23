@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useCatalogFactors } from '@/hooks/use-yields';
 import type { YieldCatalogFactor } from '@/types/yields';
 import { formatFactorValue } from '@/lib/yields';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,8 @@ interface FactorPickerDialogProps {
   onClose: () => void;
 }
 
+const PAGE_SIZE = 20;
+
 export default function FactorPickerDialog({
   title,
   factors,
@@ -26,11 +29,29 @@ export default function FactorPickerDialog({
   onClose,
 }: FactorPickerDialogProps) {
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+
+  const { data, isLoading, isFetching } = useCatalogFactors({
+    ...(search.trim() ? { search: search.trim() } : {}),
+    page,
+    pageSize: PAGE_SIZE,
+  });
+
+  const totalPages = Array.isArray(data)
+    ? Math.max(1, Math.ceil(data.length / PAGE_SIZE))
+    : data?.totalPages ?? 1;
 
   const filtered = useMemo(() => {
+    const remoteItems = Array.isArray(data) ? data : data?.items ?? [];
+    const byId = new Map<string, YieldCatalogFactor>();
+    for (const factor of factors) byId.set(factor.id, factor);
+    for (const factor of remoteItems) byId.set(factor.id, factor);
+
     const term = search.trim().toLowerCase();
-    if (!term) return factors;
-    return factors.filter((factor) =>
+    const merged = Array.from(byId.values());
+    if (!term) return merged;
+
+    return merged.filter((factor) =>
       [
         factor.id,
         factor.food.name,
@@ -43,7 +64,7 @@ export default function FactorPickerDialog({
         .toLowerCase()
         .includes(term),
     );
-  }, [factors, search]);
+  }, [factors, data, search]);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -57,10 +78,17 @@ export default function FactorPickerDialog({
           className="h-11"
           placeholder="Alimento, método, categoria, código..."
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(1);
+          }}
         />
 
-        {filtered.length === 0 ? (
+        {isLoading ? (
+          <p className="py-4 text-sm text-muted-foreground">
+            Carregando fatores...
+          </p>
+        ) : filtered.length === 0 ? (
           <p className="py-4 text-sm text-muted-foreground">
             Nenhum fator encontrado.
           </p>
@@ -96,6 +124,36 @@ export default function FactorPickerDialog({
             ))}
           </ul>
         )}
+
+        {totalPages > 1 ? (
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>
+              Página {page} de {totalPages}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9"
+                disabled={page <= 1 || isFetching}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+              >
+                Anterior
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9"
+                disabled={page >= totalPages || isFetching}
+                onClick={() =>
+                  setPage((current) => Math.min(totalPages, current + 1))
+                }
+              >
+                Próxima
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         <div className="flex justify-end">
           <Button type="button" variant="ghost" className="h-11" onClick={onClose}>

@@ -6,6 +6,7 @@ import {
   useCreateDeviation,
   useDeviation,
   useDeviations,
+  useGenerateDeviationMovement,
   useTransitionDeviation,
   useVerifyDeviation,
 } from './use-deviations';
@@ -117,6 +118,29 @@ describe('use-deviations (escrita)', () => {
       evidence: 'e',
       verificationPassed: true,
     });
+  });
+
+  it('movimentação de desvio chama /stock-movement e invalida estoque', async () => {
+    const invalidate = jest.fn();
+    (api.post as jest.Mock).mockResolvedValue({ data: { id: 'mov-1' } });
+    const { result } = renderHook(() => useGenerateDeviationMovement(), {
+      wrapper: wrapperWith(invalidate),
+    });
+    await act(() =>
+      result.current.mutateAsync({
+        id: 'dev-1',
+        type: 'LOSS',
+        quantity: 2,
+        notes: 'Descarte',
+      }),
+    );
+    expect(api.post).toHaveBeenCalledWith('/deviations/dev-1/stock-movement', {
+      type: 'LOSS',
+      quantity: 2,
+      notes: 'Descarte',
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['deviations'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['stock-movements'] });
   });
 
   it('encerramento chama /close', async () => {

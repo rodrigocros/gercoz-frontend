@@ -6,6 +6,9 @@ import type {
   CreateDeviationInput,
   CreateDeviationValues,
   DeviationActionValues,
+  DeviationMovementType,
+  GenerateDeviationMovementInput,
+  GenerateDeviationMovementValues,
   DeviationPageAction,
   DeviationStatus,
   DeviationSummary,
@@ -142,6 +145,7 @@ export const buildCreateDeviationInput = (
   };
 
   if (values.orderId.trim()) input.orderId = values.orderId.trim();
+  if (values.ingredientId.trim()) input.ingredientId = values.ingredientId.trim();
   if (values.originStep.trim()) input.originStep = values.originStep.trim();
 
   const quantity = parseDecimal(values.impactedQuantity);
@@ -261,6 +265,42 @@ export const buildCloseInput = (
   const input: CloseDeviationInput = { version };
 
   if (values.disposition.trim()) input.disposition = values.disposition.trim();
+  if (values.notes.trim()) input.notes = values.notes.trim();
+
+  return input;
+};
+
+export const deviationMovementTypeLabel = (
+  type: DeviationMovementType,
+): string => (type === 'LOSS' ? 'Perda' : 'Ajuste');
+
+export const validateGenerateDeviationMovement = (
+  values: GenerateDeviationMovementValues,
+): Partial<Record<'type' | 'quantity' | 'notes', string>> => {
+  const errors: Partial<Record<'type' | 'quantity' | 'notes', string>> = {};
+
+  if (values.type !== 'LOSS' && values.type !== 'ADJUSTMENT') {
+    errors.type = 'Escolha o tipo de movimentação';
+  }
+
+  const quantity = parseDecimal(values.quantity);
+  if (quantity === undefined) {
+    errors.quantity = 'Informe a quantidade';
+  } else if (quantity <= 0) {
+    errors.quantity = 'A quantidade deve ser maior que zero';
+  }
+
+  return errors;
+};
+
+export const buildGenerateDeviationMovementInput = (
+  values: GenerateDeviationMovementValues,
+): GenerateDeviationMovementInput => {
+  const input: GenerateDeviationMovementInput = {
+    type: values.type,
+    quantity: parseDecimal(values.quantity) ?? 0,
+  };
+
   if (values.notes.trim()) input.notes = values.notes.trim();
 
   return input;

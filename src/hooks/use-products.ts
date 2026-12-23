@@ -38,10 +38,23 @@ export const useProduct = (id: string) =>
     enabled: !!id,
   });
 
+const dedupeCategories = (categories: Category[]): Category[] => {
+  const seen = new Set<string>();
+  return categories.filter((category) => {
+    const key = category.name.trim().toLocaleLowerCase('pt-BR');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
 export const useCategories = () =>
-  useQuery({
+  useQuery<Category[]>({
     queryKey: ['categories'],
-    queryFn: () => api.get('/categories').then((r) => r.data),
+    queryFn: () =>
+      api
+        .get('/categories')
+        .then((r) => dedupeCategories((r.data ?? []) as Category[])),
   });
 
 export const useFichaTecnica = (id: string) =>
@@ -51,12 +64,18 @@ export const useFichaTecnica = (id: string) =>
     enabled: !!id,
   });
 
+const invalidateProductQueries = (qc: ReturnType<typeof useQueryClient>) => {
+  qc.invalidateQueries({ queryKey: ['products'] });
+  qc.invalidateQueries({ queryKey: ['menu'] });
+  qc.invalidateQueries({ queryKey: ['dashboard'] });
+};
+
 export const useCreateProduct = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (data: Partial<Product>) =>
       api.post('/products', data).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['products'] }),
+    onSuccess: () => invalidateProductQueries(qc),
   });
 };
 
@@ -65,7 +84,7 @@ export const useUpdateProduct = () => {
   return useMutation({
     mutationFn: ({ id, ...data }: Partial<Product> & { id: string }) =>
       api.patch(`/products/${id}`, data).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['products'] }),
+    onSuccess: () => invalidateProductQueries(qc),
   });
 };
 
@@ -73,6 +92,6 @@ export const useDeleteProduct = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/products/${id}`).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['products'] }),
+    onSuccess: () => invalidateProductQueries(qc),
   });
 };

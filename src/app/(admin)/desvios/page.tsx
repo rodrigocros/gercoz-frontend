@@ -90,7 +90,7 @@ function DesviosContent() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-end gap-4">
-        <div className="w-48 space-y-2">
+        <div className="w-full space-y-2 sm:w-48">
           <Label htmlFor="filter-status">Estado</Label>
           <Select
             items={STATUS_ITEMS}
@@ -112,7 +112,7 @@ function DesviosContent() {
           </Select>
         </div>
 
-        <div className="w-48 space-y-2">
+        <div className="w-full space-y-2 sm:w-48">
           <Label htmlFor="filter-severity">Gravidade</Label>
           <Select
             items={SEVERITY_ITEMS}
@@ -132,7 +132,7 @@ function DesviosContent() {
           </Select>
         </div>
 
-        <div className="w-48 space-y-2">
+        <div className="w-full space-y-2 sm:w-48">
           <Label htmlFor="filter-order">Lote</Label>
           <Select
             items={orderOptions}

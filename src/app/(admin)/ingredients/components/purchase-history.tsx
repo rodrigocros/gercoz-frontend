@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/table';
 import { format } from 'date-fns';
 import type { Purchase } from '@/hooks/use-purchases';
+import { formatBRL, formatNumber } from '@/lib/number';
 import {
   filterPurchases,
   monthlySpend,
@@ -57,11 +58,9 @@ const MONTH_LABELS = [
 
 const ALL = 'all';
 
-const fmtBRL = (value: number) =>
-  value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const fmtBRL = (value: number) => formatBRL(value);
 
-const fmtAxisBRL = (value: number) =>
-  `R$ ${value.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}`;
+const fmtAxisBRL = (value: number) => `R$ ${formatNumber(value, 0)}`;
 
 interface Props {
   purchases: Purchase[];
@@ -308,7 +307,7 @@ export default function PurchaseHistory({ purchases, unit, onDelete }: Props) {
                     </TableCell>
                     <TableCell>{p.supplier?.name ?? NO_SUPPLIER_LABEL}</TableCell>
                     <TableCell>
-                      {p.quantity} {p.unit || unit}
+                      {formatNumber(p.quantity, 3)} {p.unit || unit}
                     </TableCell>
                     <TableCell>{fmtBRL(p.unitPrice)}</TableCell>
                     <TableCell>{fmtBRL(p.totalValue)}</TableCell>

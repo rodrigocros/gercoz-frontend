@@ -3,7 +3,7 @@ import { api } from '@/lib/api';
 import type {
   CatalogFactorInput,
   CatalogFilters,
-  YieldCatalogFactor,
+  PaginatedCatalogFactors,
   YieldCatalogMeta,
 } from '@/types/yields';
 
@@ -12,10 +12,14 @@ const invalidateYields = (qc: ReturnType<typeof useQueryClient>) => {
   qc.invalidateQueries({ queryKey: ['technical-sheets'] });
 };
 
-export const useCatalogFactors = (params?: CatalogFilters) =>
-  useQuery<YieldCatalogFactor[]>({
+export const useCatalogFactors = (
+  params?: CatalogFilters,
+  options?: { enabled?: boolean },
+) =>
+  useQuery<PaginatedCatalogFactors>({
     queryKey: ['yields', 'catalog', params],
     queryFn: () => api.get('/yields/catalog', { params }).then((r) => r.data),
+    enabled: options?.enabled,
   });
 
 export const useCatalogMeta = () =>

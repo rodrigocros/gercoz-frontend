@@ -7,6 +7,10 @@ jest.mock('@/hooks/use-deviations', () => ({
   useCreateDeviation: jest.fn(),
 }));
 
+jest.mock('@/hooks/use-ingredients', () => ({
+  useIngredients: () => ({ data: [] }),
+}));
+
 const mockCreate = jest.fn();
 
 beforeEach(() => {

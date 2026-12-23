@@ -1,4 +1,6 @@
 import {
+  buildGenerateDeviationMovementInput,
+  validateGenerateDeviationMovement,
   buildCloseInput, buildCreateDeviationInput, buildTransitionInput, buildVerifyInput,
   deviationPageActions, deviationStatusLabel, deviationStatusVariant, effectiveDueAt,
   isDeviationOverdue, severityLabel, validateClose,
@@ -62,7 +64,7 @@ it('não marca atrasado depois de reabrir com prazo futuro', () => {
 
 it('valida a abertura', () => {
   const errors = validateCreateDeviation({
-    orderId: '', originStep: '', requirement: ' ', severity: '',
+    orderId: '', ingredientId: '', originStep: '', requirement: ' ', severity: '',
     impactedQuantity: '2,5', impactedUnit: '', description: '',
     responsible: '', dueAt: '',
   });
@@ -78,7 +80,7 @@ it('valida a abertura', () => {
 
 it('monta o payload de abertura sem campos vazios e com ISO', () => {
   const input = buildCreateDeviationInput({
-    orderId: 'order-1', originStep: ' ', requirement: ' Temperatura ',
+    orderId: 'order-1', ingredientId: '', originStep: ' ', requirement: ' Temperatura ',
     severity: 'HIGH', impactedQuantity: '2,5', impactedUnit: 'kg',
     description: ' Câmara quente ', responsible: ' Ana ',
     dueAt: '2026-12-20T18:00',
@@ -136,4 +138,32 @@ it('valida verificação e encerramento', () => {
     version: 3, verificationMethod: 'Termômetro', verificationResult: '4 °C',
     evidence: 'FOTO-1', verificationPassed: true,
   });
+});
+
+
+it('valida e monta a movimentação de estoque do desvio', () => {
+  expect(
+    validateGenerateDeviationMovement({ type: 'LOSS', quantity: '', notes: '' }),
+  ).toEqual({ quantity: 'Informe a quantidade' });
+  expect(
+    validateGenerateDeviationMovement({
+      type: 'ADJUSTMENT',
+      quantity: '0',
+      notes: '',
+    }),
+  ).toEqual({ quantity: 'A quantidade deve ser maior que zero' });
+  expect(
+    buildGenerateDeviationMovementInput({
+      type: 'LOSS',
+      quantity: '2,5',
+      notes: ' Descarte ',
+    }),
+  ).toEqual({ type: 'LOSS', quantity: 2.5, notes: 'Descarte' });
+  expect(
+    buildGenerateDeviationMovementInput({
+      type: 'ADJUSTMENT',
+      quantity: '3',
+      notes: ' ',
+    }),
+  ).toEqual({ type: 'ADJUSTMENT', quantity: 3 });
 });

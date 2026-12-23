@@ -36,11 +36,6 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
   const { data: sheet } = useTechnicalSheet(sheetId);
   const { data: revision } = useTechnicalSheetRevision(sheetId, revisionId);
   const { mutateAsync: updateRevision, isPending } = useUpdateRevision();
-  const {
-    data: factors,
-    isLoading: factorsLoading,
-    error: factorsError,
-  } = useCatalogFactors();
 
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -60,13 +55,40 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
     }
   }, [revision, router, sheetId]);
 
+  const usedFactorIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (draft?.items ?? [])
+            .map((item) => item.fcoFactorId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ).sort(),
+    [draft],
+  );
+
+  const {
+    data: factorsData,
+    isLoading: factorsLoading,
+    error: factorsError,
+  } = useCatalogFactors(
+    usedFactorIds.length > 0
+      ? { ids: usedFactorIds.join(','), pageSize: Math.min(200, usedFactorIds.length) }
+      : { ids: '' },
+    { enabled: usedFactorIds.length > 0 },
+  );
+  const factors = useMemo(
+    () => (Array.isArray(factorsData) ? factorsData : factorsData?.items ?? []),
+    [factorsData],
+  );
+
   const payload = useMemo(
     () => (draft ? buildRevisionPayload(draft) : null),
     [draft],
   );
 
   const conflicts = useMemo(
-    () => (draft ? sheetFactorConflicts(draft, factors ?? []) : []),
+    () => (draft ? sheetFactorConflicts(draft, factors) : []),
     [draft, factors],
   );
 
@@ -127,7 +149,7 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
           <FormulationTab
             draft={draft}
             onChange={handleChange}
-            factors={factors ?? []}
+            factors={factors}
             totals={totals}
           />
         </TabsContent>

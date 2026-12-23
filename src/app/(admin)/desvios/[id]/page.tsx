@@ -14,6 +14,7 @@ import {
   severityVariant,
 } from '@/lib/deviation';
 import { formatDateTime } from '@/lib/datetime';
+import { formatNumber } from '@/lib/number';
 import { extractApiError, isConflictError } from '@/lib/api-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,7 @@ import {
   TreatmentDialog,
   VerificationDialog,
 } from './components/deviation-dialogs';
+import GenerateMovementDialog from './components/generate-movement-dialog';
 function SummaryItem({
   label,
   value,
@@ -86,6 +88,7 @@ export default function DesvioDetalhePage() {
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const [reopenOpen, setReopenOpen] = useState(false);
+  const [movementOpen, setMovementOpen] = useState(false);
 
   if (isLoading) {
     return <p className="p-6 text-muted-foreground">Carregando...</p>;
@@ -132,7 +135,7 @@ export default function DesvioDetalhePage() {
   const impactedQuantity =
     deviation.impactedQuantity === null
       ? '—'
-      : `${String(deviation.impactedQuantity).replace('.', ',')}${
+      : `${formatNumber(deviation.impactedQuantity, 4)}${
           deviation.impactedUnit ? ` ${deviation.impactedUnit}` : ''
         }`;
 
@@ -204,6 +207,14 @@ export default function DesvioDetalhePage() {
           value={deviation.responsible ?? '—'}
         />
         <SummaryItem
+          label="Insumo"
+          value={
+            deviation.ingredient
+              ? `${deviation.ingredient.name} (${deviation.ingredient.unit})`
+              : '—'
+          }
+        />
+        <SummaryItem
           label="Prazo"
           value={
             <span className="inline-flex items-center gap-2">
@@ -251,6 +262,15 @@ export default function DesvioDetalhePage() {
         {actions.includes('reopen') ? (
           <Button className="h-11" onClick={() => setReopenOpen(true)}>
             Reabrir
+          </Button>
+        ) : null}
+        {deviation.ingredientId && deviation.ingredient ? (
+          <Button
+            className="h-11"
+            variant="outline"
+            onClick={() => setMovementOpen(true)}
+          >
+            Gerar movimentação
           </Button>
         ) : null}
       </div>
@@ -407,6 +427,11 @@ export default function DesvioDetalhePage() {
         open={reopenOpen}
         onOpenChange={setReopenOpen}
         onConflict={() => refetch()}
+      />
+      <GenerateMovementDialog
+        deviation={deviation}
+        open={movementOpen}
+        onOpenChange={setMovementOpen}
       />
     </div>
   );

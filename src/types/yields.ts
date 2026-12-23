@@ -58,6 +58,17 @@ export interface CatalogFilters {
   methodId?: string;
   factorTypeId?: string;
   search?: string;
+  ids?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PaginatedCatalogFactors {
+  items: YieldCatalogFactor[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 }
 
 /** Dimensões normalizadas informadas por nome; o backend reaproveita ou cria. */

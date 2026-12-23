@@ -4,6 +4,7 @@ import {
 } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { DashboardProduct } from '@/hooks/use-dashboard';
+import { formatPercent } from '@/lib/number';
 
 export default function RoiBarChart({ products }: { products: DashboardProduct[] }) {
   const top10 = [...products]
@@ -21,9 +22,9 @@ export default function RoiBarChart({ products }: { products: DashboardProduct[]
         <ResponsiveContainer width="100%" height={220}>
           <BarChart data={top10} layout="vertical" margin={{ left: 8 }}>
             <CartesianGrid strokeDasharray="3 3" />
-            <XAxis type="number" tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11 }} />
+            <XAxis type="number" tickFormatter={(v) => formatPercent(Number(v), 0)} tick={{ fontSize: 11 }} />
             <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={90} />
-            <Tooltip formatter={(v) => [`${v}%`, 'ROI']} />
+            <Tooltip formatter={(v) => [formatPercent(Number(v)), 'ROI']} />
             <Bar dataKey="roi" fill="#2563eb" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>

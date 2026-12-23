@@ -15,6 +15,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
+import { formatBRL, formatNumber, formatPercent } from '@/lib/number';
 
 interface Props {
   productId: string | null;
@@ -33,7 +34,7 @@ export default function FichaTecnicaModal({ productId, onClose }: Props) {
 
   return (
     <Dialog open={!!productId} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Ficha Tecnica -- {data?.productName}</DialogTitle>
         </DialogHeader>
@@ -63,10 +64,10 @@ export default function FichaTecnicaModal({ productId, onClose }: Props) {
                   }) => (
                     <TableRow key={item.ingredientName}>
                       <TableCell>{item.ingredientName}</TableCell>
-                      <TableCell>{item.quantity}</TableCell>
+                      <TableCell>{formatNumber(item.quantity, 4)}</TableCell>
                       <TableCell>{item.unit}</TableCell>
-                      <TableCell>R$ {item.unitCost.toFixed(4)}</TableCell>
-                      <TableCell>R$ {item.totalCost.toFixed(2)}</TableCell>
+                      <TableCell>R$ {formatNumber(item.unitCost, 4, 2)}</TableCell>
+                      <TableCell>{formatBRL(item.totalCost)}</TableCell>
                     </TableRow>
                   ),
                 )}
@@ -76,11 +77,11 @@ export default function FichaTecnicaModal({ productId, onClose }: Props) {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
               <div className="border rounded p-3">
                 <p className="text-gray-500">Custo Total</p>
-                <p className="font-bold text-lg">R$ {data.totalCost?.toFixed(2)}</p>
+                <p className="font-bold text-lg">{formatBRL(data.totalCost)}</p>
               </div>
               <div className="border rounded p-3">
                 <p className="text-gray-500">Preco de Venda</p>
-                <p className="font-bold text-lg">R$ {data.salePrice?.toFixed(2)}</p>
+                <p className="font-bold text-lg">{formatBRL(data.salePrice)}</p>
               </div>
               <div className="border rounded p-3">
                 <p className="text-gray-500">Margem</p>
@@ -94,12 +95,12 @@ export default function FichaTecnicaModal({ productId, onClose }: Props) {
                   }
                   className="text-base px-2 py-1"
                 >
-                  {marginPct.toFixed(1)}%
+                  {formatPercent(marginPct)}
                 </Badge>
               </div>
               <div className="border rounded p-3">
                 <p className="text-gray-500">ROI</p>
-                <p className="font-bold text-lg">{roi.toFixed(1)}%</p>
+                <p className="font-bold text-lg">{formatPercent(roi)}</p>
               </div>
             </div>
           </div>

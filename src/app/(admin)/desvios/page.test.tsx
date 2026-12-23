@@ -14,6 +14,10 @@ jest.mock('@/hooks/use-production', () => ({
   useProductionOrders: jest.fn(),
 }));
 
+jest.mock('@/hooks/use-ingredients', () => ({
+  useIngredients: () => ({ data: [] }),
+}));
+
 jest.mock('next/navigation', () => ({
   useRouter: jest.fn(),
   useSearchParams: jest.fn(),

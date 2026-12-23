@@ -11,12 +11,28 @@ import RoiBarChart from './components/roi-bar-chart';
 import MarginPieChart from './components/margin-pie-chart';
 import CostScatterChart from './components/cost-scatter-chart';
 import StockAlerts from './components/stock-alerts';
+import { formatBRL, formatPercent } from '@/lib/number';
 
 type SortKey = keyof Pick<DashboardProduct, 'name' | 'costPrice' | 'salePrice' | 'margin' | 'marginPct' | 'roi'>;
 type SortDir = 'asc' | 'desc';
 
-const classificationVariant = (c: string): 'default' | 'secondary' | 'destructive' =>
-  c === 'ALTO' ? 'default' : c === 'MEDIO' ? 'secondary' : 'destructive';
+const classificationVariant = (
+  c: string,
+): 'default' | 'secondary' | 'destructive' | 'outline' =>
+  c === 'ALTO'
+    ? 'default'
+    : c === 'MEDIO'
+      ? 'secondary'
+      : c === 'SEM_CUSTO'
+        ? 'outline'
+        : 'destructive';
+
+const CLASSIFICATION_LABELS: Record<string, string> = {
+  ALTO: 'ALTO',
+  MEDIO: 'MÉDIO',
+  BAIXO: 'BAIXO',
+  SEM_CUSTO: 'Sem custo',
+};
 
 export default function DashboardPage() {
   const { data: products = [], isLoading } = useDashboardProducts();
@@ -62,11 +78,11 @@ export default function DashboardPage() {
         </Card>
         <Card>
           <CardHeader className="pb-1"><CardTitle className="text-sm text-gray-500">Margem Média</CardTitle></CardHeader>
-          <CardContent><p className="text-3xl font-bold">{summary ? `${summary.avgMarginPct.toFixed(1)}%` : '—'}</p></CardContent>
+          <CardContent><p className="text-3xl font-bold">{summary ? formatPercent(summary.avgMarginPct) : '—'}</p></CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-1"><CardTitle className="text-sm text-gray-500">ROI Médio</CardTitle></CardHeader>
-          <CardContent><p className="text-3xl font-bold">{summary ? `${summary.avgRoi.toFixed(1)}%` : '—'}</p></CardContent>
+          <CardContent><p className="text-3xl font-bold">{summary ? formatPercent(summary.avgRoi) : '—'}</p></CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-1"><CardTitle className="text-sm text-gray-500">Margem Baixa</CardTitle></CardHeader>
@@ -77,6 +93,11 @@ export default function DashboardPage() {
                 <Badge variant="destructive" className="ml-2 text-sm">{summary.lowMarginCount}</Badge>
               )}
             </p>
+            {summary?.noCostCount ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {summary.noCostCount} sem custo (fora das médias)
+              </p>
+            ) : null}
           </CardContent>
         </Card>
       </div>
@@ -88,14 +109,14 @@ export default function DashboardPage() {
 
       {/* Filter + Table */}
       <div>
-        <div className="flex gap-2 mb-3">
-          {['', 'ALTO', 'MEDIO', 'BAIXO'].map((c) => (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {['', 'ALTO', 'MEDIO', 'BAIXO', 'SEM_CUSTO'].map((c) => (
             <button
               key={c}
               onClick={() => setFilterClassification(c)}
               className={`px-3 py-1 rounded text-sm border ${filterClassification === c ? 'bg-gray-800 text-white' : 'bg-white'}`}
             >
-              {c || 'Todos'}
+              {c ? CLASSIFICATION_LABELS[c] : 'Todos'}
             </button>
           ))}
         </div>
@@ -125,19 +146,21 @@ export default function DashboardPage() {
                       ? 'bg-green-50'
                       : p.classification === 'MEDIO'
                         ? 'bg-yellow-50'
-                        : 'bg-red-50'
+                        : p.classification === 'SEM_CUSTO'
+                          ? 'bg-gray-50'
+                          : 'bg-red-50'
                   }
                 >
                   <TableCell className="font-medium">{p.name}</TableCell>
                   <TableCell className="text-gray-500">{p.categoryName}</TableCell>
-                  <TableCell>R$ {p.costPrice.toFixed(2)}</TableCell>
-                  <TableCell>R$ {p.salePrice.toFixed(2)}</TableCell>
-                  <TableCell>R$ {p.margin.toFixed(2)}</TableCell>
-                  <TableCell>{p.marginPct.toFixed(1)}%</TableCell>
-                  <TableCell>{p.roi.toFixed(1)}%</TableCell>
+                  <TableCell>{formatBRL(p.costPrice)}</TableCell>
+                  <TableCell>{formatBRL(p.salePrice)}</TableCell>
+                  <TableCell>{formatBRL(p.margin)}</TableCell>
+                  <TableCell>{formatPercent(p.marginPct)}</TableCell>
+                  <TableCell>{formatPercent(p.roi)}</TableCell>
                   <TableCell>
                     <Badge variant={classificationVariant(p.classification)}>
-                      {p.classification}
+                      {CLASSIFICATION_LABELS[p.classification] ?? p.classification}
                     </Badge>
                   </TableCell>
                 </TableRow>
@@ -150,9 +173,9 @@ export default function DashboardPage() {
       {/* Charts */}
       {products.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <RoiBarChart products={products} />
-          <MarginPieChart products={products} />
-          <CostScatterChart products={products} />
+          <RoiBarChart products={products.filter((p) => p.costPrice > 0)} />
+          <MarginPieChart products={products.filter((p) => p.costPrice > 0)} />
+          <CostScatterChart products={products.filter((p) => p.costPrice > 0)} />
         </div>
       )}
     </div>

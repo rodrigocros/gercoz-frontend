@@ -109,7 +109,10 @@ describe('CatalogSection', () => {
   it('lista registros do catálogo com os campos principais', () => {
     render(<CatalogSection />);
 
-    expect(useCatalogFactors).toHaveBeenLastCalledWith({});
+    expect(useCatalogFactors).toHaveBeenLastCalledWith({
+      page: 1,
+      pageSize: 50,
+    });
     const row = screen.getAllByRole('row')[1];
     expect(row).toHaveTextContent('Coxa de frango');
     expect(row).toHaveTextContent('UFCG-128');
@@ -130,12 +133,16 @@ describe('CatalogSection', () => {
 
     expect(useCatalogFactors).toHaveBeenLastCalledWith({
       categoryId: 'cat-aves',
+      page: 1,
+      pageSize: 50,
     });
 
     await user.type(screen.getByLabelText('Buscar'), 'frango');
     expect(useCatalogFactors).toHaveBeenLastCalledWith({
       categoryId: 'cat-aves',
       search: 'frango',
+      page: 1,
+      pageSize: 50,
     });
   });
 

@@ -85,7 +85,7 @@ export default function MovimentacoesDeEstoquePage() {
             ariaLabel="Filtrar por insumo"
           />
         </div>
-        <div className="w-52 space-y-2">
+        <div className="w-full space-y-2 sm:w-52">
           <Label htmlFor="movement-type">Tipo</Label>
           <Select
             items={TYPE_ITEMS}
@@ -106,7 +106,7 @@ export default function MovimentacoesDeEstoquePage() {
             </SelectContent>
           </Select>
         </div>
-        <div className="w-40 space-y-2">
+        <div className="w-full space-y-2 sm:w-40">
           <Label htmlFor="movement-from">De</Label>
           <Input
             id="movement-from"
@@ -116,7 +116,7 @@ export default function MovimentacoesDeEstoquePage() {
             onChange={(event) => setFrom(event.target.value)}
           />
         </div>
-        <div className="w-40 space-y-2">
+        <div className="w-full space-y-2 sm:w-40">
           <Label htmlFor="movement-to">Até</Label>
           <Input
             id="movement-to"
@@ -168,6 +168,9 @@ export default function MovimentacoesDeEstoquePage() {
                       ? `Nota ${invoice.invoiceNumber}`
                       : 'Nota de compra'
                     : null,
+                  movement.deviation
+                    ? `Desvio ${movement.deviation.code}`
+                    : null,
                 ].filter(Boolean);
                 return (
                   <TableRow key={movement.id}>
@@ -181,7 +184,8 @@ export default function MovimentacoesDeEstoquePage() {
                       <Badge
                         variant={
                           movement.type === 'CONSUMPTION' ||
-                          movement.type === 'PURCHASE_REVERSAL'
+                          movement.type === 'PURCHASE_REVERSAL' ||
+                          movement.type === 'LOSS'
                             ? 'secondary'
                             : 'default'
                         }

@@ -72,3 +72,25 @@ export const useDeleteIngredient = () => {
     onSuccess: () => invalidateInventoryQueries(qc),
   });
 };
+
+export const useAdjustStock = (ingredientId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { quantity: number; reason: string }) =>
+      api
+        .post(`/ingredients/${ingredientId}/stock/adjustment`, input)
+        .then((r) => r.data),
+    onSuccess: () => invalidateInventoryQueries(qc),
+  });
+};
+
+export const useRegisterStockLoss = (ingredientId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { quantity: number; reason: string }) =>
+      api
+        .post(`/ingredients/${ingredientId}/stock/loss`, input)
+        .then((r) => r.data),
+    onSuccess: () => invalidateInventoryQueries(qc),
+  });
+};

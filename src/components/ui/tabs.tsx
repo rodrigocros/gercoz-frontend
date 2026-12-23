@@ -25,7 +25,7 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  "group/tabs-list inline-flex w-fit items-center justify-center rounded-lg p-[3px] text-muted-foreground",
+  "group/tabs-list inline-flex max-w-full items-center justify-start overflow-x-auto rounded-lg p-[3px] text-muted-foreground",
   {
     variants: {
       variant: {

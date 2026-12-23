@@ -19,6 +19,6 @@ describe('useDashboardSummary', () => {
     });
     const { result } = renderHook(() => useDashboardSummary(), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data.avgMarginPct).toBe(42);
+    expect(result.current.data?.avgMarginPct).toBe(42);
   });
 });

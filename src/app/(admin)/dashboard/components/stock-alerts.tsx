@@ -2,6 +2,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import type { StockAlert } from '@/hooks/use-dashboard';
+import { formatNumber } from '@/lib/number';
 
 export default function StockAlerts({ alerts }: { alerts: StockAlert[] }) {
   if (alerts.length === 0) return null;
@@ -19,7 +20,7 @@ export default function StockAlerts({ alerts }: { alerts: StockAlert[] }) {
             <li key={a.id} className="flex justify-between items-center text-sm">
               <span>{a.name}</span>
               <Badge variant="destructive">
-                {a.stock} / {a.minStock} {a.unit}
+                {formatNumber(a.stock)} / {formatNumber(a.minStock)} {a.unit}
               </Badge>
             </li>
           ))}

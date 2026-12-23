@@ -7,6 +7,9 @@ import { useIngredients } from '@/hooks/use-ingredients';
 import type { Ingredient } from '@/hooks/use-ingredients';
 import { useCreateProduct, useUpdateProduct, useCategories } from '@/hooks/use-products';
 import type { Product, Category } from '@/hooks/use-products';
+import { formatBRL, formatPercent, parseDecimal, round2, round4 } from '@/lib/number';
+import SearchableSelect from '@/components/searchable-select';
+import { convertItemQuantity } from '@/lib/units';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,18 +22,30 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
+const decimal = (value: unknown) =>
+  typeof value === 'string' ? parseDecimal(value) : value;
+
 const recipeItemSchema = z.object({
   ingredientId: z.string().min(1, 'Selecione um insumo'),
-  quantity: z.coerce.number().min(0.001, 'Quantidade deve ser maior que 0'),
+  quantity: z.preprocess(
+    decimal,
+    z.number({ message: 'Quantidade inválida' }).min(0.001, 'Quantidade deve ser maior que 0'),
+  ),
   unit: z.enum(['G', 'KG', 'ML', 'L', 'UN']),
 });
 
 const schema = z.object({
   name: z.string().min(1, 'Nome obrigatório'),
-  description: z.string().optional().transform(v => v || undefined),
-  categoryId: z.string().optional().transform(v => v || undefined),
-  salePrice: z.coerce.number().min(0),
-  preparationTime: z.coerce.number().min(1).default(15),
+  description: z.string().optional().transform((v) => v || undefined),
+  categoryId: z.string().optional().transform((v) => v || undefined),
+  salePrice: z.preprocess(
+    decimal,
+    z.number({ message: 'Preço inválido' }).min(0, 'Preço inválido'),
+  ),
+  preparationTime: z.preprocess(
+    decimal,
+    z.number({ message: 'Tempo inválido' }).min(1, 'Tempo inválido').default(15),
+  ),
   recipeItems: z.array(recipeItemSchema).min(1, 'Adicione pelo menos 1 insumo à receita'),
 });
 
@@ -93,18 +108,26 @@ export default function ProductForm({ product, onSuccess }: Props) {
   const watchedSalePrice = watch('salePrice');
 
   const calculatedCost = useMemo(() => {
-    return watchedItems.reduce((sum, item) => {
+    const total = (watchedItems ?? []).reduce((sum, item) => {
       const ing = ingredients.find((i: Ingredient) => i.id === item.ingredientId);
       if (!ing) return sum;
-      let qty = Number(item.quantity ?? 0);
-      if (item.unit === 'G' && ing.unit === 'KG') qty /= 1000;
-      if (item.unit === 'ML' && ing.unit === 'L') qty /= 1000;
-      return sum + ing.costPrice * qty;
+      const quantity = Number(
+        typeof item.quantity === 'string'
+          ? parseDecimal(item.quantity) ?? 0
+          : item.quantity ?? 0,
+      );
+      const baseQuantity = round4(convertItemQuantity(quantity, item.unit, ing.unit));
+      return sum + Number(ing.costPrice) * baseQuantity;
     }, 0);
+    return round2(total);
   }, [watchedItems, ingredients]);
 
-  const salePrice = Number(watchedSalePrice ?? 0);
-  const margin = salePrice - calculatedCost;
+  const salePrice = Number(
+    typeof watchedSalePrice === 'string'
+      ? parseDecimal(watchedSalePrice) ?? 0
+      : watchedSalePrice ?? 0,
+  );
+  const margin = round2(salePrice - calculatedCost);
   const marginPct = salePrice > 0 ? (margin / salePrice) * 100 : 0;
 
   const onSubmit = async (data: FormData) => {
@@ -118,9 +141,16 @@ export default function ProductForm({ product, onSuccess }: Props) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 p-2 max-h-[80vh] overflow-y-auto" noValidate>
-      <h2 className="text-lg font-semibold">
-        {product ? 'Editar Produto' : 'Novo Produto'}
-      </h2>
+      <div>
+        <h2 className="text-lg font-semibold">
+          {product ? 'Editar Produto' : 'Novo Produto'}
+        </h2>
+        {!product ? (
+          <p className="text-xs text-muted-foreground">
+            O produto será criado como rascunho. Publique no cardápio depois de revisar.
+          </p>
+        ) : null}
+      </div>
 
       <div>
         <Label htmlFor="prod-name">Nome</Label>
@@ -129,11 +159,11 @@ export default function ProductForm({ product, onSuccess }: Props) {
       </div>
 
       <div>
-        <Label htmlFor="description">Descricao</Label>
+        <Label htmlFor="description">Descrição</Label>
         <Input id="description" {...register('description')} />
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <Label>Categoria</Label>
           <Select
@@ -157,13 +187,19 @@ export default function ProductForm({ product, onSuccess }: Props) {
         </div>
         <div>
           <Label htmlFor="preparationTime">Tempo de Preparo (min)</Label>
-          <Input id="preparationTime" type="number" {...register('preparationTime')} />
+          <Input id="preparationTime" type="text" inputMode="numeric" {...register('preparationTime')} />
+          {errors.preparationTime && (
+            <p className="text-red-500 text-sm">{errors.preparationTime.message}</p>
+          )}
         </div>
       </div>
 
       <div>
-        <Label htmlFor="salePrice">Preco de Venda (R$)</Label>
-        <Input id="salePrice" type="number" step="0.01" {...register('salePrice')} />
+        <Label htmlFor="salePrice">Preço de Venda (R$)</Label>
+        <Input id="salePrice" type="text" inputMode="decimal" {...register('salePrice')} />
+        {errors.salePrice && (
+          <p className="text-red-500 text-sm">{errors.salePrice.message}</p>
+        )}
       </div>
 
       <div className="border rounded p-3 space-y-3">
@@ -188,37 +224,31 @@ export default function ProductForm({ product, onSuccess }: Props) {
         </div>
 
         {fields.map((field, idx) => (
-          <div key={field.id} className="grid grid-cols-[1fr_80px_80px_32px] gap-2 items-end">
+          <div key={field.id} className="grid grid-cols-[1fr_80px_64px_36px] gap-2 items-end">
             <div>
               <Label className="text-xs">Insumo</Label>
-              <Select
+              <SearchableSelect
+                ariaLabel={`Insumo ${idx + 1}`}
                 value={watchedItems[idx]?.ingredientId ?? ''}
-                onValueChange={(v) => {
-                  setValue(`recipeItems.${idx}.ingredientId`, v as string);
+                placeholder="Selecione"
+                searchPlaceholder="Buscar insumo..."
+                emptyMessage="Nenhum insumo encontrado."
+                options={ingredients.map((i: Ingredient) => ({
+                  value: i.id,
+                  label: i.name,
+                }))}
+                onChange={(v) => {
+                  setValue(`recipeItems.${idx}.ingredientId`, v);
                   const ing = ingredients.find((i: Ingredient) => i.id === v);
                   if (ing) setValue(`recipeItems.${idx}.unit`, ing.unit as 'G' | 'KG' | 'ML' | 'L' | 'UN');
                 }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Selecione">
-                    {watchedItems[idx]?.ingredientId &&
-                      ingredients.find((i: Ingredient) => i.id === watchedItems[idx].ingredientId)?.name}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {ingredients.map((i: Ingredient) => (
-                    <SelectItem key={i.id} value={i.id}>
-                      {i.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              />
             </div>
             <div>
               <Label className="text-xs">Qtd</Label>
               <Input
-                type="number"
-                step="0.001"
+                type="text"
+                inputMode="decimal"
                 {...register(`recipeItems.${idx}.quantity`)}
               />
             </div>
@@ -247,14 +277,14 @@ export default function ProductForm({ product, onSuccess }: Props) {
         <div className="pt-2 border-t text-sm space-y-1">
           <p>
             Custo calculado:{' '}
-            <span className="font-semibold">R$ {calculatedCost.toFixed(2)}</span>
+            <span className="font-semibold">{formatBRL(calculatedCost)}</span>
           </p>
-          <p>
+          <p className="flex items-center gap-2">
             Margem:{' '}
             <Badge
               variant={marginPct >= 40 ? 'default' : marginPct >= 20 ? 'secondary' : 'destructive'}
             >
-              {marginPct.toFixed(1)}%
+              {formatPercent(marginPct)}
             </Badge>
           </p>
         </div>

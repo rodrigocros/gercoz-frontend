@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useCreateDeviation } from '@/hooks/use-deviations';
+import { useIngredients } from '@/hooks/use-ingredients';
 import {
   buildCreateDeviationInput,
   validateCreateDeviation,
@@ -17,6 +18,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import SearchableSelect from '@/components/searchable-select';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -45,6 +47,7 @@ const SEVERITY_ITEMS: { label: string; value: Severity }[] = [
 
 const initialValues = (defaultOrderId?: string): CreateDeviationValues => ({
   orderId: defaultOrderId ?? '',
+  ingredientId: '',
   originStep: '',
   requirement: '',
   severity: '',
@@ -93,6 +96,14 @@ export default function OpenDeviationDialog({
   onCreated,
 }: OpenDeviationDialogProps) {
   const create = useCreateDeviation();
+  const { data: ingredients = [] } = useIngredients({ isActive: true });
+  const ingredientOptions = [
+    { value: '', label: 'Sem insumo' },
+    ...ingredients.map((ingredient: { id: string; name: string; unit?: string }) => ({
+      value: ingredient.id,
+      label: ingredient.name,
+    })),
+  ];
   const [values, setValues] = useState<CreateDeviationValues>(() =>
     initialValues(defaultOrderId),
   );
@@ -166,6 +177,19 @@ export default function OpenDeviationDialog({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Insumo (opcional)</Label>
+            <SearchableSelect
+              ariaLabel="Insumo (opcional)"
+              value={values.ingredientId || ''}
+              options={ingredientOptions}
+              onChange={(value) => updateField('ingredientId', value)}
+              placeholder="Sem insumo"
+              searchPlaceholder="Buscar insumo..."
+              emptyMessage="Nenhum insumo encontrado."
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

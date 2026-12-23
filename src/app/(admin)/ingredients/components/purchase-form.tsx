@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { useCreatePurchase } from '@/hooks/use-purchases';
 import type { Ingredient } from '@/hooks/use-ingredients';
 import { useSuppliers } from '@/hooks/use-suppliers';
+import { formatBRL } from '@/lib/number';
 import type { Supplier } from '@/hooks/use-suppliers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -135,7 +136,7 @@ export default function PurchaseForm({ ingredient, onSuccess }: Props) {
           <Label>Preço unitário</Label>
           <p className="text-sm text-muted-foreground">
             {unitPrice > 0
-              ? unitPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+              ? formatBRL(unitPrice)
               : '—'}
           </p>
         </div>
