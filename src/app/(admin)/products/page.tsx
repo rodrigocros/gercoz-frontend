@@ -9,6 +9,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ProductForm from './components/product-form';
 import FichaTecnicaModal from './components/ficha-tecnica-modal';
+import TestRecordBadge from '@/components/test-record-badge';
 
 function getMarginVariant(
   costPrice: number,
@@ -69,7 +70,10 @@ export default function ProductsPage() {
             <Card key={product.id} className="relative">
               <CardHeader className="pb-2">
                 <div className="flex justify-between items-start">
-                  <CardTitle className="text-base">{product.name}</CardTitle>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    {product.name}
+                    <TestRecordBadge values={[product.name]} />
+                  </CardTitle>
                   <Badge variant={getMarginVariant(product.costPrice, product.salePrice)}>
                     {product.salePrice > 0
                       ? `${(((product.salePrice - product.costPrice) / product.salePrice) * 100).toFixed(0)}%`

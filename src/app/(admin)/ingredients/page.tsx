@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import Link from 'next/link';
 import {
   useIngredients,
   useDeleteIngredient,
@@ -23,6 +24,7 @@ import PurchaseForm from './components/purchase-form';
 import PriceHistoryChart from './components/price-history-chart';
 import PurchaseHistory from './components/purchase-history';
 import { useIngredientPurchases, useDeletePurchase } from '@/hooks/use-purchases';
+import TestRecordBadge from '@/components/test-record-badge';
 
 function PriceHistoryDialogContent({
   ingredientId,
@@ -86,7 +88,19 @@ export default function IngredientsPage() {
     <div className="p-6">
       <div className="flex justify-between items-center mb-4">
         <h1 className="text-2xl font-bold">Insumos</h1>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/ingredients/notas"
+            className="inline-flex h-11 items-center rounded-md border border-input px-4 text-sm font-medium hover:bg-accent"
+          >
+            Notas de compra
+          </Link>
+          <Link
+            href="/ingredients/movimentacoes"
+            className="inline-flex h-11 items-center rounded-md border border-input px-4 text-sm font-medium hover:bg-accent"
+          >
+            Movimentações
+          </Link>
           <Input
             placeholder="Buscar..."
             value={search}
@@ -123,7 +137,12 @@ export default function IngredientsPage() {
           <TableBody>
             {filtered.map((ing: Ingredient) => (
               <TableRow key={ing.id}>
-                <TableCell className="font-medium">{ing.name}</TableCell>
+                <TableCell className="font-medium">
+                  <span className="flex items-center gap-2">
+                    {ing.name}
+                    <TestRecordBadge values={[ing.name]} />
+                  </span>
+                </TableCell>
                 <TableCell>{ing.unit}</TableCell>
                 <TableCell>R$ {ing.costPrice.toFixed(2)}</TableCell>
                 <TableCell>

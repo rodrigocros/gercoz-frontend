@@ -263,7 +263,7 @@ export default function FormulationTab({
     if (!memory) {
       return (
         <p className="text-xs text-muted-foreground">
-          Resultado do item {row}: aguardando cálculo…
+          Resultado do item {row}: Calculando...
         </p>
       );
     }

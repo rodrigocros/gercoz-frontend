@@ -62,7 +62,7 @@ export default function CostsTab({ draft, onChange, totals }: CostsTabProps) {
           />
         ) : (
           <p className="text-sm text-muted-foreground">
-            Aguardando cálculo da formulação.
+            Calculando...
           </p>
         )}
       </section>

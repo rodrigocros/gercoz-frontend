@@ -227,4 +227,53 @@ describe('CatalogSection', () => {
     );
     expect(deleteMutate).toHaveBeenCalledWith({ id: 'MAN-ABC' });
   });
+
+
+  it('valida obrigatórios e números por campo antes de salvar', async () => {
+    const user = userEvent.setup();
+    render(<CatalogSection />);
+
+    await user.click(screen.getByRole('button', { name: 'Novo fator' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: 'Salvar' }));
+
+    expect(dialog.getByText('Categoria é obrigatória')).toBeInTheDocument();
+    expect(dialog.getByText('Alimento é obrigatório')).toBeInTheDocument();
+    expect(dialog.getByText('Método é obrigatório')).toBeInTheDocument();
+    expect(dialog.getByText('Tipo de fator é obrigatório')).toBeInTheDocument();
+    expect(
+      dialog.getByText('Base denominador é obrigatória'),
+    ).toBeInTheDocument();
+    expect(
+      dialog.getByText('Base numerador é obrigatória'),
+    ).toBeInTheDocument();
+    expect(dialog.getByText('Fonte é obrigatória')).toBeInTheDocument();
+    expect(dialog.getByText('Fator é obrigatório')).toBeInTheDocument();
+    expect(createMutate).not.toHaveBeenCalled();
+
+    await user.type(dialog.getByLabelText('Categoria'), 'Aves');
+    await user.type(dialog.getByLabelText('Alimento'), 'Coxa de frango');
+    await user.type(dialog.getByLabelText('Método'), 'Assada');
+    await user.type(dialog.getByLabelText('Tipo de fator'), 'FCy publicado (PC/PL)');
+    await user.type(dialog.getByLabelText('Fator'), '0,63');
+    await user.type(dialog.getByLabelText('Base denominador'), 'Peso cru limpo');
+    await user.type(dialog.getByLabelText('Base numerador'), 'Peso após cocção');
+    await user.type(dialog.getByLabelText('Fonte'), 'Pereira (2017), UFCG');
+    await user.type(dialog.getByLabelText('Amostras'), '1,5');
+    await user.click(dialog.getByRole('button', { name: 'Salvar' }));
+
+    expect(
+      dialog.getByText('Amostras deve ser um número inteiro maior que zero'),
+    ).toBeInTheDocument();
+    expect(createMutate).not.toHaveBeenCalled();
+    expect(dialog.getByLabelText('Amostras')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+
+    await user.clear(dialog.getByLabelText('Amostras'));
+    await user.type(dialog.getByLabelText('Amostras'), '3');
+    await user.click(dialog.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(createMutate).toHaveBeenCalled());
+  });
 });

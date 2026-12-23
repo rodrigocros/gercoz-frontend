@@ -94,4 +94,17 @@ describe('SuppliersPage', () => {
 
     expect(mockMutate).toHaveBeenCalledWith('1');
   });
+
+
+  it('destaca fornecedores de teste com o selo TESTE', () => {
+    (useSuppliers as jest.Mock).mockReturnValue({
+      data: [
+        { ...suppliers[0], id: '3', name: 'TESTE Fornecedor' },
+      ],
+      isLoading: false,
+    });
+    render(<SuppliersPage />);
+    expect(screen.getByText('TESTE Fornecedor')).toBeInTheDocument();
+    expect(screen.getByText('TESTE')).toBeInTheDocument();
+  });
 });

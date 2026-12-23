@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { invalidateInventoryQueries } from '@/lib/invalidation';
 
 export interface Purchase {
   id: string;
@@ -12,7 +13,10 @@ export interface Purchase {
   totalValue: number;
   purchasedAt: string;
   source: 'MANUAL' | 'INVOICE';
+  invoiceId?: string | null;
   invoiceNumber?: string | null;
+  lot?: string | null;
+  expiryDate?: string | null;
   notes?: string | null;
   createdAt: string;
 }
@@ -27,6 +31,9 @@ export interface CreatePurchaseInput {
   quantity: number;
   totalValue: number;
   purchasedAt?: string;
+  lot?: string;
+  expiryDate?: string;
+  invoiceNumber?: string;
   notes?: string;
 }
 
@@ -46,10 +53,7 @@ export const useCreatePurchase = (ingredientId: string) => {
   return useMutation({
     mutationFn: (data: CreatePurchaseInput) =>
       api.post(`/ingredients/${ingredientId}/purchases`, data).then((r) => r.data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['purchases'] });
-      qc.invalidateQueries({ queryKey: ['ingredients'] });
-    },
+    onSuccess: () => invalidateInventoryQueries(qc),
   });
 };
 
@@ -58,9 +62,6 @@ export const useDeletePurchase = (ingredientId: string) => {
   return useMutation({
     mutationFn: (purchaseId: string) =>
       api.delete(`/ingredients/${ingredientId}/purchases/${purchaseId}`).then((r) => r.data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['purchases'] });
-      qc.invalidateQueries({ queryKey: ['ingredients'] });
-    },
+    onSuccess: () => invalidateInventoryQueries(qc),
   });
 };

@@ -9,10 +9,17 @@ import {
 import {
   buildConsumptionInput,
   buildConsumptionUpdateInput,
+  convertQuantity,
   validateConsumption,
 } from '@/lib/production';
-import { extractApiError, isConflictError } from '@/lib/api-error';
-import { formatBRL, formatQuantity } from '@/lib/number';
+import { useIngredients } from '@/hooks/use-ingredients';
+import type { Ingredient } from '@/hooks/use-ingredients';
+import { formatBRL, formatQuantity, parseDecimal } from '@/lib/number';
+import {
+  extractApiError,
+  extractFieldErrors,
+  isConflictError,
+} from '@/lib/api-error';
 import { formatDate } from '@/lib/datetime';
 import IngredientSelect from '@/components/ingredient-select';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -104,6 +111,7 @@ function Field({ id, label, value, onChange, inputMode, error }: FieldProps) {
         value={value}
         inputMode={inputMode}
         autoComplete="off"
+        aria-invalid={!!error}
         onChange={(e) => onChange(e.target.value)}
       />
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
@@ -150,10 +158,13 @@ export default function ConsumptionSection({
   const remove = useRemoveConsumption();
 
   const writable = order.status === 'IN_PROGRESS';
-
+  const { data: ingredientsData } = useIngredients({ isActive: true });
+  const ingredients = (ingredientsData ?? []) as Ingredient[];
   const [values, setValues] = useState<ConsumptionValues>(emptyValues);
   const [errors, setErrors] = useState<ConsumptionErrors>({});
   const [apiError, setApiError] = useState<string | null>(null);
+  const selectedIngredient =
+    ingredients.find((item) => item.id === values.ingredientId) ?? null;
 
   const [editing, setEditing] =
     useState<ProductionConsumptionDetail | null>(null);
@@ -188,6 +199,10 @@ export default function ConsumptionSection({
       });
       setValues(emptyValues());
     } catch (err) {
+      const fieldErrors = extractFieldErrors(err);
+      if (Object.keys(fieldErrors).length > 0) {
+        setErrors((current) => ({ ...current, ...fieldErrors }));
+      }
       setApiError(extractApiError(err));
       if (isConflictError(err)) onConflict?.();
     }
@@ -215,6 +230,10 @@ export default function ConsumptionSection({
       });
       setEditing(null);
     } catch (err) {
+      const fieldErrors = extractFieldErrors(err);
+      if (Object.keys(fieldErrors).length > 0) {
+        setEditErrors((current) => ({ ...current, ...fieldErrors }));
+      }
       setEditError(extractApiError(err));
       if (isConflictError(err)) onConflict?.();
     }
@@ -231,6 +250,40 @@ export default function ConsumptionSection({
       if (isConflictError(err)) onConflict?.();
     }
   };
+
+  const consumptionPreview = (() => {
+    if (!selectedIngredient || typeof selectedIngredient.stock !== 'number') {
+      return null;
+    }
+    const parsed = parseDecimal(values.quantity);
+    if (parsed === undefined || parsed <= 0) return null;
+    let quantityInBase: number;
+    try {
+      quantityInBase = convertQuantity(
+        parsed,
+        values.unit,
+        selectedIngredient.unit as Unit,
+      );
+    } catch {
+      return {
+        incompatible: true as const,
+        stock: selectedIngredient.stock,
+        after: null as number | null,
+        quantityInBase: null as number | null,
+      };
+    }
+    const after = selectedIngredient.stock - quantityInBase;
+    return {
+      incompatible: false as const,
+      stock: selectedIngredient.stock,
+      after,
+      quantityInBase,
+    };
+  })();
+  const stockBlocked =
+    consumptionPreview !== null &&
+    !consumptionPreview.incompatible &&
+    (consumptionPreview.after ?? 0) < -1e-9;
 
   return (
     <section className="space-y-4">
@@ -364,6 +417,42 @@ export default function ConsumptionSection({
             onChange={(v) => updateField('notes', v)}
           />
 
+          {consumptionPreview ? (
+            consumptionPreview.incompatible ? (
+              <p role="alert" className="text-sm text-destructive">
+                Unidade {values.unit} não é compatível com a unidade do insumo
+                ({selectedIngredient?.unit}).
+              </p>
+            ) : (
+              <div className="space-y-1 text-sm">
+                <p className="text-muted-foreground">
+                  Estoque atual: {formatQuantity(consumptionPreview.stock, selectedIngredient?.unit as Unit)} →
+                  após o consumo:{' '}
+                  {formatQuantity(
+                    Math.max(consumptionPreview.after ?? 0, 0),
+                    selectedIngredient?.unit as Unit,
+                  )}
+                </p>
+                {stockBlocked ? (
+                  <p role="alert" className="font-medium text-destructive">
+                    Estoque insuficiente para {selectedIngredient?.name}:
+                    disponível{' '}
+                    {formatQuantity(
+                      consumptionPreview.stock,
+                      selectedIngredient?.unit as Unit,
+                    )}
+                    , necessário{' '}
+                    {formatQuantity(
+                      consumptionPreview.quantityInBase ?? 0,
+                      selectedIngredient?.unit as Unit,
+                    )}
+                    . Reduza a quantidade ou registre uma compra.
+                  </p>
+                ) : null}
+              </div>
+            )
+          ) : null}
+
           {apiError ? (
             <p role="alert" className="text-sm text-destructive">
               {apiError}
@@ -372,7 +461,7 @@ export default function ConsumptionSection({
 
           <Button
             className="h-11"
-            disabled={add.isPending}
+            disabled={add.isPending || stockBlocked}
             onClick={handleAdd}
           >
             Registrar consumo

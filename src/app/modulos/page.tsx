@@ -30,6 +30,7 @@ const MODULE_CONFIG: Record<string, Module[]> = {
     { title: 'Rendimento', subtitle: 'Fatores de rendimento', icon: '⚖️', href: '/rendimento' },
     { title: 'Produção', subtitle: 'Lotes e diário', icon: '🍲', href: '/producao' },
     { title: 'Desvios', subtitle: 'Ocorrências', icon: '⚠️', href: '/desvios' },
+    { title: 'Limpeza de testes', subtitle: 'Arquivar registros TESTE', icon: '🧹', href: '/limpeza-testes' },
   ],
   CASHIER: [
     { title: 'PDV', subtitle: 'Ponto de venda', icon: '🛒', href: '/pdv' },

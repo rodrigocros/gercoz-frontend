@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { invalidateInventoryQueries } from '@/lib/invalidation';
 
 export interface Ingredient {
   id: string;
@@ -51,7 +52,7 @@ export const useCreateIngredient = () => {
   return useMutation({
     mutationFn: (data: Partial<Ingredient>) =>
       api.post('/ingredients', data).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['ingredients'] }),
+    onSuccess: () => invalidateInventoryQueries(qc),
   });
 };
 
@@ -60,7 +61,7 @@ export const useUpdateIngredient = () => {
   return useMutation({
     mutationFn: ({ id, ...data }: Partial<Ingredient> & { id: string }) =>
       api.patch(`/ingredients/${id}`, data).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['ingredients'] }),
+    onSuccess: () => invalidateInventoryQueries(qc),
   });
 };
 
@@ -68,6 +69,6 @@ export const useDeleteIngredient = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/ingredients/${id}`).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['ingredients'] }),
+    onSuccess: () => invalidateInventoryQueries(qc),
   });
 };

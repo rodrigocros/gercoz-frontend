@@ -56,7 +56,7 @@ describe('FichaDetalhePage', () => {
     render(<FichaDetalhePage />);
     expect(screen.getByRole('heading', { name: 'PROT-001' })).toBeInTheDocument();
     expect(screen.getByText('Peito de frango desfiado')).toBeInTheDocument();
-    expect(screen.getByText('Ativa')).toBeInTheDocument();
+    expect(screen.queryByText('Ativa')).not.toBeInTheDocument();
     expect(screen.getByText('Aprovada')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Criar nova revisão' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Salvar rascunho' })).not.toBeInTheDocument();
@@ -155,5 +155,60 @@ describe('FichaDetalhePage', () => {
     (useTechnicalSheet as jest.Mock).mockReturnValue({ data: undefined, isLoading: false, isError: true });
     render(<FichaDetalhePage />);
     expect(screen.getByText('Ficha não encontrada')).toBeInTheDocument();
+  });
+
+
+  it('mostra apenas Ficha inativa quando a ficha está inativa', () => {
+    const data = sheet(revision('APPROVED'));
+    (useTechnicalSheet as jest.Mock).mockReturnValue({
+      data: { ...data, isActive: false },
+      isLoading: false,
+    });
+    render(<FichaDetalhePage />);
+    expect(screen.getByText('Ficha inativa')).toBeInTheDocument();
+    expect(screen.queryByText('Aprovada')).not.toBeInTheDocument();
+  });
+
+  it('bloqueia a aprovação quando o rendimento excede o PC dos contribuintes', () => {
+    const baseTotals = (useRevisionTotals as jest.Mock)();
+    (useRevisionTotals as jest.Mock).mockReturnValue({
+      data: { ...baseTotals.data, contributingPcTotal: 3 },
+    });
+    (useTechnicalSheet as jest.Mock).mockReturnValue({
+      data: sheet(
+        revision('IN_REVIEW', {
+          items: [{ id: 'i1' }],
+          yieldWeight: 3.6,
+          yieldMode: 'FORMULATION',
+        }),
+      ),
+      isLoading: false,
+    });
+    render(<FichaDetalhePage />);
+    expect(screen.getByText(/excede o total de PC/)).toBeInTheDocument();
+    expect(
+      screen.getByText('Ajuste o rendimento antes de aprovar'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aprovar' })).toBeDisabled();
+  });
+
+  it('avisa mas não bloqueia quando o rendimento fica abaixo do PC', () => {
+    const baseTotals = (useRevisionTotals as jest.Mock)();
+    (useRevisionTotals as jest.Mock).mockReturnValue({
+      data: { ...baseTotals.data, contributingPcTotal: 3 },
+    });
+    (useTechnicalSheet as jest.Mock).mockReturnValue({
+      data: sheet(
+        revision('IN_REVIEW', {
+          items: [{ id: 'i1' }],
+          yieldWeight: 2.5,
+          yieldMode: 'FORMULATION',
+        }),
+      ),
+      isLoading: false,
+    });
+    render(<FichaDetalhePage />);
+    expect(screen.getByText(/menor que o total de PC/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aprovar' })).toBeEnabled();
   });
 });

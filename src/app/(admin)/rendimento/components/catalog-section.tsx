@@ -28,6 +28,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import CatalogFactorDialog from './catalog-factor-dialog';
+import TestRecordBadge from '@/components/test-record-badge';
 
 const percentFormatter = new Intl.NumberFormat('pt-BR', {
   minimumFractionDigits: 2,
@@ -272,7 +273,16 @@ export default function CatalogSection() {
                   <TableRow key={factor.id}>
                     <TableCell>{factor.category.name}</TableCell>
                     <TableCell className="font-medium">
-                      {factor.food.name}
+                      <span className="flex items-center gap-2">
+                        {factor.food.name}
+                        <TestRecordBadge
+                          values={[
+                            factor.id,
+                            factor.food.name,
+                            factor.descricaoOriginal,
+                          ]}
+                        />
+                      </span>
                       <span className="block text-xs text-gray-500">
                         {factor.id}
                       </span>

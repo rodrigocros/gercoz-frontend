@@ -30,19 +30,20 @@ export default function SheetHeader({
     <header className="mb-4 space-y-1">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-bold">{code}</h1>
-        {isActive !== undefined ? (
-          <Badge variant={isActive ? 'default' : 'outline'}>
-            {isActive ? 'Ativa' : 'Inativa'}
-          </Badge>
-        ) : null}
-        {revisionNumber !== undefined ? (
-          <Badge variant="outline">Revisão {revisionNumber}</Badge>
-        ) : null}
-        {status ? (
-          <Badge variant={revisionStatusVariant(status, supersededAt)}>
-            {revisionStatusLabel(status, supersededAt)}
-          </Badge>
-        ) : null}
+        {isActive === false ? (
+          <Badge variant="outline">Ficha inativa</Badge>
+        ) : (
+          <>
+            {revisionNumber !== undefined ? (
+              <Badge variant="outline">Revisão {revisionNumber}</Badge>
+            ) : null}
+            {status ? (
+              <Badge variant={revisionStatusVariant(status, supersededAt)}>
+                {revisionStatusLabel(status, supersededAt)}
+              </Badge>
+            ) : null}
+          </>
+        )}
         {badge}
       </div>
       <p className="text-lg">{name}</p>

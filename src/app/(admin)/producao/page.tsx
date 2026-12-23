@@ -19,6 +19,7 @@ import {
 import { formatQuantity } from '@/lib/number';
 import { extractApiError } from '@/lib/api-error';
 import { Badge } from '@/components/ui/badge';
+import TestRecordBadge from '@/components/test-record-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -166,7 +167,12 @@ export default function ProducaoPage() {
             ) : (
               filtered.map((order) => (
                 <TableRow key={order.id}>
-                  <TableCell className="font-medium">{order.code}</TableCell>
+                  <TableCell className="font-medium">
+                    <span className="flex items-center gap-2">
+                      {order.code}
+                      <TestRecordBadge values={[order.code]} />
+                    </span>
+                  </TableCell>
                   <TableCell>{order.sheet.code}</TableCell>
                   <TableCell>
                     <Badge variant={productionStatusVariant(order.status)}>

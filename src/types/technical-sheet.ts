@@ -173,6 +173,8 @@ export interface SheetTotals {
   purchaseNeeds: PurchaseNeed[];
   missingPrices: string[];
   items: TotalsMemoryItem[];
+  /** Soma dos PC dos itens contribuintes na unidade de rendimento. */
+  contributingPcTotal?: number | null;
 }
 
 export interface RevisionItemPayload {

@@ -8,7 +8,8 @@ import type {
 } from '@/types/technical-sheet';
 import type { DraftState } from '@/lib/sheet-payload';
 import { normalizeLeftoverPolicy } from '@/lib/sheet-payload';
-import { formatQuantity } from '@/lib/number';
+import { formatQuantity, parseDecimal } from '@/lib/number';
+import { yieldPcCoherence } from '@/lib/sheet-coherence';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -40,9 +41,30 @@ interface YieldTabProps {
 export default function YieldTab({ draft, onChange, totals }: YieldTabProps) {
   const isComponent = draft.yieldMode === 'COMPONENT';
   const policy = normalizeLeftoverPolicy(draft.leftoverPolicy);
+  const coherence = yieldPcCoherence({
+    yieldMode: draft.yieldMode,
+    yieldWeight: parseDecimal(draft.yieldWeight),
+    contributingPcTotal: totals?.contributingPcTotal,
+    yieldUnit: draft.yieldUnit,
+  });
 
   return (
     <div className="space-y-4">
+      {coherence.status !== 'ok' && coherence.message ? (
+        <p
+          role="alert"
+          className={
+            coherence.status === 'blocked'
+              ? 'text-sm font-medium text-destructive'
+              : 'text-sm text-amber-600'
+          }
+        >
+          {coherence.message}
+          {coherence.status === 'blocked'
+            ? ' A aprovação desta revisão será bloqueada.'
+            : null}
+        </p>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <span className="text-sm font-medium">Modo de rendimento</span>

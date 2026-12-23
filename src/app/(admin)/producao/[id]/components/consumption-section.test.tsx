@@ -191,4 +191,73 @@ describe('ConsumptionSection', () => {
       screen.queryByRole('button', { name: 'Editar Peito de frango' }),
     ).not.toBeInTheDocument();
   });
+
+
+  it('mostra a prévia do estoque e bloqueia consumo acima do saldo', async () => {
+    const user = userEvent.setup();
+    (useIngredients as jest.Mock).mockReturnValue({
+      data: [
+        { id: 'ing-1', name: 'Peito de frango', unit: 'KG', stock: 10 },
+      ],
+    });
+    render(<ConsumptionSection order={baseOrder} />);
+
+    await user.click(screen.getByRole('combobox', { name: 'Insumo consumido' }));
+    await user.click(await screen.findByRole('option', { name: 'Peito de frango' }));
+    await user.click(screen.getByRole('combobox', { name: 'Unidade' }));
+    await user.click(await screen.findByRole('option', { name: 'kg' }));
+    await user.type(screen.getByLabelText('Quantidade'), '12');
+
+    expect(screen.getByText(/Estoque atual: 10 kg/)).toBeInTheDocument();
+    expect(screen.getByText(/Estoque insuficiente para Peito de frango/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Registrar consumo' })).toBeDisabled();
+    expect(mockAdd).not.toHaveBeenCalled();
+  });
+
+  it('mostra a prévia do saldo após consumo dentro do estoque', async () => {
+    const user = userEvent.setup();
+    (useIngredients as jest.Mock).mockReturnValue({
+      data: [
+        { id: 'ing-1', name: 'Peito de frango', unit: 'KG', stock: 10 },
+      ],
+    });
+    render(<ConsumptionSection order={baseOrder} />);
+
+    await user.click(screen.getByRole('combobox', { name: 'Insumo consumido' }));
+    await user.click(await screen.findByRole('option', { name: 'Peito de frango' }));
+    await user.click(screen.getByRole('combobox', { name: 'Unidade' }));
+    await user.click(await screen.findByRole('option', { name: 'kg' }));
+    await user.type(screen.getByLabelText('Quantidade'), '2,5');
+
+    expect(screen.getByText(/Estoque atual: 10 kg/)).toBeInTheDocument();
+    expect(screen.getByText(/após o consumo: 7,5 kg/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Registrar consumo' })).toBeEnabled();
+    expect(screen.queryByText(/Estoque insuficiente/)).not.toBeInTheDocument();
+  });
+
+  it('exibe erros de campo devolvidos pelo backend no consumo', async () => {
+    const user = userEvent.setup();
+    mockAdd.mockRejectedValueOnce({
+      response: {
+        data: {
+          message: 'Estoque insuficiente',
+          fieldErrors: { quantity: 'Quantidade acima do saldo disponível' },
+        },
+      },
+    });
+    render(<ConsumptionSection order={baseOrder} />);
+
+    await user.click(screen.getByRole('combobox', { name: 'Insumo consumido' }));
+    await user.click(await screen.findByRole('option', { name: 'Peito de frango' }));
+    await user.type(screen.getByLabelText('Quantidade'), '1');
+    await user.click(screen.getByRole('button', { name: 'Registrar consumo' }));
+
+    expect(
+      await screen.findByText('Quantidade acima do saldo disponível'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Quantidade')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+  });
 });

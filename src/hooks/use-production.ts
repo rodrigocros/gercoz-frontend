@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { downloadBlob } from '@/lib/download';
+import { invalidateInventoryQueries } from '@/lib/invalidation';
 import type {
   ApprovedRevisionOption,
   CloseProductionOrderInput,
@@ -16,7 +17,7 @@ import type {
 } from '@/types/production';
 
 const invalidateProduction = (qc: ReturnType<typeof useQueryClient>) =>
-  qc.invalidateQueries({ queryKey: ['production'] });
+  invalidateInventoryQueries(qc);
 
 export interface ProductionOrderFilters {
   status?: ProductionStatus;

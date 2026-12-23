@@ -21,6 +21,24 @@ export interface CreateTechnicalSheetInput {
 const invalidateTechnicalSheets = (qc: ReturnType<typeof useQueryClient>) =>
   qc.invalidateQueries({ queryKey: ['technical-sheets'] });
 
+const seedRevisionTotals = (
+  qc: ReturnType<typeof useQueryClient>,
+  sheetId: string,
+  response: unknown,
+) => {
+  if (!response || typeof response !== 'object') return;
+  const data = response as {
+    id?: string;
+    totals?: unknown;
+  };
+  if (data.id && data.totals) {
+    qc.setQueryData(
+      ['technical-sheets', sheetId, 'revisions', data.id, 'totals'],
+      data.totals,
+    );
+  }
+};
+
 export const useTechnicalSheets = (
   params: { isActive?: boolean; name?: string } = {},
 ) =>
@@ -62,7 +80,14 @@ export const useCreateTechnicalSheet = () => {
   return useMutation({
     mutationFn: (data: CreateTechnicalSheetInput) =>
       api.post('/technical-sheets', data).then((r) => r.data),
-    onSuccess: () => invalidateTechnicalSheets(qc),
+    onSuccess: (created) => {
+      invalidateTechnicalSheets(qc);
+      if (created?.id) seedRevisionTotals(qc, created.id, created);
+      const firstRevision = created?.revisions?.[0];
+      if (firstRevision?.id) {
+        seedRevisionTotals(qc, created.id, firstRevision);
+      }
+    },
   });
 };
 
@@ -95,7 +120,10 @@ export const useCreateRevision = () => {
       ...data
     }: RevisionPayload & { sheetId: string }) =>
       api.post(`/technical-sheets/${sheetId}/revisions`, data).then((r) => r.data),
-    onSuccess: () => invalidateTechnicalSheets(qc),
+    onSuccess: (created, variables) => {
+      invalidateTechnicalSheets(qc);
+      seedRevisionTotals(qc, variables.sheetId, created);
+    },
   });
 };
 
@@ -110,7 +138,27 @@ export const useUpdateRevision = () => {
       api
         .patch(`/technical-sheets/${sheetId}/revisions/${revisionId}`, data)
         .then((r) => r.data),
-    onSuccess: () => invalidateTechnicalSheets(qc),
+    onSuccess: (saved, variables) => {
+      invalidateTechnicalSheets(qc);
+      seedRevisionTotals(qc, variables.sheetId, saved);
+      if (saved && typeof saved === 'object') {
+        const revision = {
+          ...(saved as Record<string, unknown>),
+        };
+        delete revision.totals;
+        if (typeof revision.id === 'string' && revision.id) {
+          qc.setQueryData(
+            [
+              'technical-sheets',
+              variables.sheetId,
+              'revisions',
+              variables.revisionId,
+            ],
+            revision,
+          );
+        }
+      }
+    },
   });
 };
 
@@ -127,7 +175,10 @@ export const useSubmitRevision = () => {
       api
         .post(`/technical-sheets/${sheetId}/revisions/${revisionId}/submit`)
         .then((r) => r.data),
-    onSuccess: () => invalidateTechnicalSheets(qc),
+    onSuccess: (submitted, variables) => {
+      invalidateTechnicalSheets(qc);
+      seedRevisionTotals(qc, variables.sheetId, submitted);
+    },
   });
 };
 
@@ -144,7 +195,10 @@ export const useApproveRevision = () => {
       api
         .post(`/technical-sheets/${sheetId}/revisions/${revisionId}/approve`)
         .then((r) => r.data),
-    onSuccess: () => invalidateTechnicalSheets(qc),
+    onSuccess: (approved, variables) => {
+      invalidateTechnicalSheets(qc);
+      seedRevisionTotals(qc, variables.sheetId, { ...approved, id: approved?.id ?? variables.revisionId });
+    },
   });
 };
 

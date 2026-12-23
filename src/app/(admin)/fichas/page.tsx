@@ -22,6 +22,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import TestRecordBadge from '@/components/test-record-badge';
 
 const formatApprovedAt = (sheet: TechnicalSheet) =>
   sheet.latestRevision?.approvedAt
@@ -103,7 +104,12 @@ export default function FichasPage() {
                 const revision = sheet.latestRevision;
                 return (
                   <TableRow key={sheet.id}>
-                    <TableCell className="font-medium">{sheet.code}</TableCell>
+                    <TableCell className="font-medium">
+                      <span className="flex items-center gap-2">
+                        {sheet.code}
+                        <TestRecordBadge values={[sheet.code, sheet.name]} />
+                      </span>
+                    </TableCell>
                     <TableCell>{sheet.name}</TableCell>
                     <TableCell>{sheet.sector ?? '—'}</TableCell>
                     <TableCell>

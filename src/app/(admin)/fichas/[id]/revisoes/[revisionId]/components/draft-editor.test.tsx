@@ -90,7 +90,7 @@ describe('DraftEditor', () => {
     expect(screen.getByRole('heading', { name: 'PROT-001' })).toBeInTheDocument();
     expect(screen.getByText('Peito de frango desfiado')).toBeInTheDocument();
     expect(screen.getByText('Setor: Cozinha')).toBeInTheDocument();
-    expect(screen.getByText('Ativa')).toBeInTheDocument();
+    expect(screen.queryByText('Ativa')).not.toBeInTheDocument();
     expect(screen.getByText('Revisão 2')).toBeInTheDocument();
     expect(screen.getByText('Rascunho')).toBeInTheDocument();
   });
@@ -243,5 +243,16 @@ describe('DraftEditor', () => {
     render(<DraftEditor sheetId="s1" revisionId="r1" />);
     expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível carregar os fatores.');
+  });
+
+
+  it('mostra Calculando... enquanto os totais ainda não chegaram', () => {
+    (useSheetTotals as jest.Mock).mockReturnValue({
+      totals: null,
+      isCalculating: true,
+      error: null,
+    });
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    expect(screen.getAllByText(/Calculando\.\.\./).length).toBeGreaterThan(0);
   });
 });

@@ -13,6 +13,7 @@ import {
 } from '@/hooks/use-technical-sheets';
 import { useRevisionTotals } from '@/hooks/use-sheet-totals';
 import { extractApiError } from '@/lib/api-error';
+import { yieldPcCoherence } from '@/lib/sheet-coherence';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import ApproveDialog from './components/approve-dialog';
@@ -127,6 +128,14 @@ export default function FichaDetalhePage() {
   };
 
   const noItems = current ? (current.items ?? []).length === 0 : true;
+  const coherence = current
+    ? yieldPcCoherence({
+        yieldMode: current.yieldMode,
+        yieldWeight: current.yieldWeight,
+        contributingPcTotal: totals?.contributingPcTotal,
+        yieldUnit: current.yieldUnit,
+      })
+    : { status: 'ok' as const, message: null };
 
   return (
     <div className="p-6">
@@ -142,6 +151,19 @@ export default function FichaDetalhePage() {
       {actionError ? (
         <p role="alert" className="mb-3 text-sm text-destructive">
           {actionError}
+        </p>
+      ) : null}
+
+      {coherence.status !== 'ok' && coherence.message ? (
+        <p
+          role="alert"
+          className={
+            coherence.status === 'blocked'
+              ? 'mb-3 text-sm font-medium text-destructive'
+              : 'mb-3 text-sm text-amber-600'
+          }
+        >
+          {coherence.message}
         </p>
       ) : null}
 
@@ -169,7 +191,7 @@ export default function FichaDetalhePage() {
           <>
             <Button
               className="h-11"
-              disabled={noItems || isApproving}
+              disabled={noItems || isApproving || coherence.status === 'blocked'}
               onClick={() => {
                 setActionError(null);
                 setApproveOpen(true);
@@ -180,6 +202,11 @@ export default function FichaDetalhePage() {
             {noItems ? (
               <p className="text-sm text-muted-foreground">
                 Adicione ao menos um item para aprovar
+              </p>
+            ) : null}
+            {coherence.status === 'blocked' ? (
+              <p className="text-sm text-destructive">
+                Ajuste o rendimento antes de aprovar
               </p>
             ) : null}
           </>

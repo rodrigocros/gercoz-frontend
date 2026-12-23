@@ -1,10 +1,12 @@
 'use client';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useCreateSupplier, useUpdateSupplier } from '@/hooks/use-suppliers';
 import type { Supplier } from '@/hooks/use-suppliers';
 import { BRAZILIAN_STATES, getCitiesByState } from '@/lib/brazil-locations';
+import { extractApiError, extractFieldErrors } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -41,14 +43,36 @@ interface Props {
   onSuccess: () => void;
 }
 
+const RequiredMark = () => (
+  <span aria-hidden="true" className="text-destructive">
+    *
+  </span>
+);
+
+const FieldLabel = ({
+  htmlFor,
+  children,
+}: {
+  htmlFor: string;
+  children: React.ReactNode;
+}) => (
+  <div className="flex items-center gap-1">
+    <Label htmlFor={htmlFor}>{children}</Label>
+    <RequiredMark />
+  </div>
+);
+
 export default function SupplierForm({ supplier, onSuccess }: Props) {
   const create = useCreateSupplier();
   const update = useUpdateSupplier();
+  const [apiError, setApiError] = useState<string | null>(null);
 
   const {
     register,
     handleSubmit,
     setValue,
+    setError,
+    clearErrors,
     watch,
     formState: { errors, isSubmitting },
   } = useForm<FormData>({
@@ -76,12 +100,27 @@ export default function SupplierForm({ supplier, onSuccess }: Props) {
   const cities = getCitiesByState(state);
 
   const onSubmit = async (data: FormData) => {
-    if (supplier) {
-      await update.mutateAsync({ id: supplier.id, ...data });
-    } else {
-      await create.mutateAsync(data);
+    setApiError(null);
+    clearErrors();
+    try {
+      if (supplier) {
+        await update.mutateAsync({ id: supplier.id, ...data });
+      } else {
+        await create.mutateAsync(data);
+      }
+      onSuccess();
+    } catch (error) {
+      const fieldErrors = extractFieldErrors(error);
+      const fields = Object.keys(schema.shape) as Array<keyof FormData>;
+      let mapped = false;
+      for (const [field, message] of Object.entries(fieldErrors)) {
+        if ((fields as string[]).includes(field)) {
+          setError(field as keyof FormData, { type: 'server', message });
+          mapped = true;
+        }
+      }
+      setApiError(mapped ? null : extractApiError(error));
     }
-    onSuccess();
   };
 
   const handleStateChange = (value: string | null) => {
@@ -97,13 +136,23 @@ export default function SupplierForm({ supplier, onSuccess }: Props) {
 
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <Label htmlFor="name">Nome</Label>
-          <Input id="name" {...register('name')} />
-          {errors.name && <p className="text-red-500 text-sm">{errors.name.message}</p>}
+          <FieldLabel htmlFor="name">Nome</FieldLabel>
+          <Input
+            id="name"
+            aria-invalid={!!errors.name}
+            {...register('name')}
+          />
+          {errors.name && (
+            <p className="text-red-500 text-sm">{errors.name.message}</p>
+          )}
         </div>
         <div>
-          <Label htmlFor="contactName">Contato</Label>
-          <Input id="contactName" {...register('contactName')} />
+          <FieldLabel htmlFor="contactName">Contato</FieldLabel>
+          <Input
+            id="contactName"
+            aria-invalid={!!errors.contactName}
+            {...register('contactName')}
+          />
           {errors.contactName && (
             <p className="text-red-500 text-sm">{errors.contactName.message}</p>
           )}
@@ -113,59 +162,112 @@ export default function SupplierForm({ supplier, onSuccess }: Props) {
       <div className="grid grid-cols-2 gap-4">
         <div>
           <Label htmlFor="phone">Telefone</Label>
-          <Input id="phone" {...register('phone')} />
+          <Input
+            id="phone"
+            aria-invalid={!!errors.phone}
+            {...register('phone')}
+          />
+          {errors.phone && (
+            <p className="text-red-500 text-sm">{errors.phone.message}</p>
+          )}
         </div>
         <div>
           <Label htmlFor="email">E-mail</Label>
-          <Input id="email" {...register('email')} />
+          <Input
+            id="email"
+            aria-invalid={!!errors.email}
+            {...register('email')}
+          />
+          {errors.email && (
+            <p className="text-red-500 text-sm">{errors.email.message}</p>
+          )}
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
           <Label htmlFor="document">CNPJ/CPF</Label>
-          <Input id="document" {...register('document')} />
+          <Input
+            id="document"
+            aria-invalid={!!errors.document}
+            {...register('document')}
+          />
+          {errors.document && (
+            <p className="text-red-500 text-sm">{errors.document.message}</p>
+          )}
         </div>
         <div>
           <Label htmlFor="zipCode">CEP</Label>
-          <Input id="zipCode" {...register('zipCode')} />
+          <Input
+            id="zipCode"
+            aria-invalid={!!errors.zipCode}
+            {...register('zipCode')}
+          />
+          {errors.zipCode && (
+            <p className="text-red-500 text-sm">{errors.zipCode.message}</p>
+          )}
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <Label htmlFor="address">Endereço</Label>
-          <Input id="address" {...register('address')} />
+          <FieldLabel htmlFor="address">Endereço</FieldLabel>
+          <Input
+            id="address"
+            aria-invalid={!!errors.address}
+            {...register('address')}
+          />
           {errors.address && (
             <p className="text-red-500 text-sm">{errors.address.message}</p>
           )}
         </div>
         <div>
           <Label htmlFor="addressNumber">Número</Label>
-          <Input id="addressNumber" {...register('addressNumber')} />
+          <Input
+            id="addressNumber"
+            aria-invalid={!!errors.addressNumber}
+            {...register('addressNumber')}
+          />
+          {errors.addressNumber && (
+            <p className="text-red-500 text-sm">
+              {errors.addressNumber.message}
+            </p>
+          )}
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
           <Label htmlFor="complement">Complemento</Label>
-          <Input id="complement" {...register('complement')} />
+          <Input
+            id="complement"
+            aria-invalid={!!errors.complement}
+            {...register('complement')}
+          />
         </div>
         <div>
           <Label htmlFor="neighborhood">Bairro</Label>
-          <Input id="neighborhood" {...register('neighborhood')} />
+          <Input
+            id="neighborhood"
+            aria-invalid={!!errors.neighborhood}
+            {...register('neighborhood')}
+          />
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <Label>Estado</Label>
+          <FieldLabel htmlFor="supplier-state">Estado</FieldLabel>
           <Select
             items={BRAZILIAN_STATES.map((s) => ({ label: s.name, value: s.uf }))}
             value={watch('state') ?? null}
             onValueChange={(v) => handleStateChange(v as string | null)}
           >
-            <SelectTrigger aria-label="Estado">
+            <SelectTrigger
+              id="supplier-state"
+              aria-label="Estado"
+              aria-invalid={!!errors.state}
+            >
               <SelectValue placeholder="Selecione" />
             </SelectTrigger>
             <SelectContent>
@@ -181,14 +283,18 @@ export default function SupplierForm({ supplier, onSuccess }: Props) {
           )}
         </div>
         <div>
-          <Label>Cidade</Label>
+          <FieldLabel htmlFor="supplier-city">Cidade</FieldLabel>
           <Select
             items={cities.map((c) => ({ label: c, value: c }))}
             value={watch('city') ?? null}
             onValueChange={(v) => setValue('city', (v as string) ?? '')}
             disabled={!state}
           >
-            <SelectTrigger aria-label="Cidade">
+            <SelectTrigger
+              id="supplier-city"
+              aria-label="Cidade"
+              aria-invalid={!!errors.city}
+            >
               <SelectValue placeholder="Selecione" />
             </SelectTrigger>
             <SelectContent>
@@ -206,20 +312,38 @@ export default function SupplierForm({ supplier, onSuccess }: Props) {
       </div>
 
       <div>
-        <Label htmlFor="country">País</Label>
+        <FieldLabel htmlFor="country">País</FieldLabel>
         <input type="hidden" {...register('country')} />
-        <Input id="country" disabled value="Brasil" />
+        <Input
+          id="country"
+          disabled
+          value="Brasil"
+          aria-invalid={!!errors.country}
+        />
+        {errors.country && (
+          <p className="text-red-500 text-sm">{errors.country.message}</p>
+        )}
       </div>
 
       <div>
         <Label htmlFor="notes">Observações</Label>
-        <Input id="notes" {...register('notes')} />
+        <Input
+          id="notes"
+          aria-invalid={!!errors.notes}
+          {...register('notes')}
+        />
       </div>
 
       <div className="flex items-center gap-2">
         <input id="isActive" type="checkbox" {...register('isActive')} />
         <Label htmlFor="isActive">Ativo</Label>
       </div>
+
+      {apiError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {apiError}
+        </p>
+      ) : null}
 
       <Button type="submit" disabled={isSubmitting} className="w-full">
         {isSubmitting ? 'Salvando...' : 'Salvar'}

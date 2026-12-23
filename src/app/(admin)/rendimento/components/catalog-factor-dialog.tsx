@@ -15,7 +15,8 @@ import {
   toCatalogFactorInput,
 } from '@/lib/yields';
 import type { CatalogFactorFormValues } from '@/lib/yields';
-import { extractApiError } from '@/lib/api-error';
+import { parseDecimal } from '@/lib/number';
+import { extractApiError, extractFieldErrors } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -32,7 +33,31 @@ interface CatalogFactorDialogProps {
   onClose: () => void;
 }
 
-const REQUIRED_MESSAGE = 'Preencha todos os campos obrigatórios';
+const REQUIRED_FIELDS: Array<{
+  key: keyof CatalogFactorFormValues;
+  label: string;
+  message: string;
+}> = [
+  { key: 'category', label: 'Categoria', message: 'Categoria é obrigatória' },
+  { key: 'food', label: 'Alimento', message: 'Alimento é obrigatório' },
+  { key: 'method', label: 'Método', message: 'Método é obrigatório' },
+  {
+    key: 'factorType',
+    label: 'Tipo de fator',
+    message: 'Tipo de fator é obrigatório',
+  },
+  {
+    key: 'baseDenominador',
+    label: 'Base denominador',
+    message: 'Base denominador é obrigatória',
+  },
+  {
+    key: 'baseNumerador',
+    label: 'Base numerador',
+    message: 'Base numerador é obrigatória',
+  },
+  { key: 'fonte', label: 'Fonte', message: 'Fonte é obrigatória' },
+];
 
 const TextField = ({
   id,
@@ -41,6 +66,8 @@ const TextField = ({
   onChange,
   listId,
   inputMode,
+  required,
+  error,
 }: {
   id: string;
   label: string;
@@ -48,19 +75,90 @@ const TextField = ({
   onChange: (value: string) => void;
   listId?: string;
   inputMode?: 'decimal' | 'numeric';
+  required?: boolean;
+  error?: string;
 }) => (
   <div className="space-y-2">
-    <Label htmlFor={id}>{label}</Label>
+    <div className="flex items-center gap-1">
+      <Label htmlFor={id}>{label}</Label>
+      {required ? (
+        <span aria-hidden="true" className="text-destructive">
+          *
+        </span>
+      ) : null}
+    </div>
     <Input
       id={id}
       className="h-11"
       value={value}
       list={listId}
       inputMode={inputMode}
+      aria-invalid={!!error}
+      aria-describedby={error ? `${id}-error` : undefined}
       onChange={(event) => onChange(event.target.value)}
     />
+    {error ? (
+      <p id={`${id}-error`} className="text-sm text-destructive">
+        {error}
+      </p>
+    ) : null}
   </div>
 );
+
+const validateValues = (
+  values: CatalogFactorFormValues,
+): Record<string, string> => {
+  const errors: Record<string, string> = {};
+
+  for (const field of REQUIRED_FIELDS) {
+    if (!values[field.key].trim()) {
+      errors[field.key] = field.message;
+    }
+  }
+
+  if (!values.fator.trim()) {
+    errors.fator = 'Fator é obrigatório';
+  } else {
+    const fator = parseDecimal(values.fator);
+    if (fator === undefined) {
+      errors.fator = 'Fator deve ser um número';
+    } else if (fator <= 0) {
+      errors.fator = 'Fator deve ser maior que zero';
+    }
+  }
+
+  const optionalNumbers: Array<{
+    key: keyof CatalogFactorFormValues;
+    label: string;
+    rule?: 'nonNegative' | 'positive' | 'positiveInt';
+  }> = [
+    { key: 'rendimentoPercentual', label: 'Rendimento', rule: 'nonNegative' },
+    { key: 'fatorComResiduos', label: 'Fator com resíduos', rule: 'positive' },
+    { key: 'sampleSize', label: 'Amostras', rule: 'positiveInt' },
+    { key: 'minFactor', label: 'Fator mínimo', rule: 'nonNegative' },
+    { key: 'maxFactor', label: 'Fator máximo', rule: 'nonNegative' },
+  ];
+
+  for (const field of optionalNumbers) {
+    const raw = values[field.key];
+    if (!raw.trim()) continue;
+    const parsed = parseDecimal(raw);
+    if (parsed === undefined) {
+      errors[field.key] = `${field.label} deve ser um número`;
+    } else if (field.rule === 'nonNegative' && parsed < 0) {
+      errors[field.key] = `${field.label} não pode ser negativo`;
+    } else if (field.rule === 'positive' && parsed <= 0) {
+      errors[field.key] = `${field.label} deve ser maior que zero`;
+    } else if (
+      field.rule === 'positiveInt' &&
+      (!Number.isInteger(parsed) || parsed < 1)
+    ) {
+      errors[field.key] = `${field.label} deve ser um número inteiro maior que zero`;
+    }
+  }
+
+  return errors;
+};
 
 export default function CatalogFactorDialog({
   factor,
@@ -70,6 +168,7 @@ export default function CatalogFactorDialog({
   const create = useCreateCatalogFactor();
   const update = useUpdateCatalogFactor();
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [values, setValues] = useState<CatalogFactorFormValues>(() =>
     factor ? catalogFactorToFormValues(factor) : emptyCatalogFactorForm(),
@@ -77,27 +176,32 @@ export default function CatalogFactorDialog({
 
   const setField = (key: keyof CatalogFactorFormValues, value: string) => {
     setValues((current) => ({ ...current, [key]: value }));
+    setFieldErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
 
-    try {
-      const input = toCatalogFactorInput(values);
-      if (
-        !input.category ||
-        !input.food ||
-        !input.method ||
-        !input.factorType ||
-        !input.baseDenominador ||
-        !input.baseNumerador ||
-        !input.fonte
-      ) {
-        throw new Error(REQUIRED_MESSAGE);
-      }
+    const validation = validateValues(values);
+    setFieldErrors(validation);
+    if (Object.keys(validation).length > 0) return;
 
-      setSaving(true);
+    let input;
+    try {
+      input = toCatalogFactorInput(values);
+    } catch (err) {
+      setError(extractApiError(err));
+      return;
+    }
+
+    setSaving(true);
+    try {
       if (factor) {
         await update.mutateAsync({ id: factor.id, ...input });
       } else {
@@ -105,7 +209,17 @@ export default function CatalogFactorDialog({
       }
       onClose();
     } catch (err) {
-      setError(extractApiError(err));
+      const serverFieldErrors = extractFieldErrors(err);
+      const knownFields = Object.keys(values) as string[];
+      const mapped: Record<string, string> = {};
+      for (const [field, message] of Object.entries(serverFieldErrors)) {
+        if (knownFields.includes(field)) mapped[field] = message;
+      }
+      if (Object.keys(mapped).length > 0) {
+        setFieldErrors(mapped);
+      } else {
+        setError(extractApiError(err));
+      }
     } finally {
       setSaving(false);
     }
@@ -126,6 +240,8 @@ export default function CatalogFactorDialog({
               value={values.category}
               onChange={(value) => setField('category', value)}
               listId="catalog-category-options"
+              required
+              error={fieldErrors.category}
             />
             <TextField
               id="catalog-form-food"
@@ -133,6 +249,8 @@ export default function CatalogFactorDialog({
               value={values.food}
               onChange={(value) => setField('food', value)}
               listId="catalog-food-options"
+              required
+              error={fieldErrors.food}
             />
           </div>
 
@@ -152,6 +270,7 @@ export default function CatalogFactorDialog({
             label="Descrição"
             value={values.descricaoOriginal}
             onChange={(value) => setField('descricaoOriginal', value)}
+            error={fieldErrors.descricaoOriginal}
           />
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -161,12 +280,15 @@ export default function CatalogFactorDialog({
               value={values.method}
               onChange={(value) => setField('method', value)}
               listId="catalog-method-options"
+              required
+              error={fieldErrors.method}
             />
             <TextField
               id="catalog-form-method-original"
               label="Método original"
               value={values.metodoOriginal}
               onChange={(value) => setField('metodoOriginal', value)}
+              error={fieldErrors.metodoOriginal}
             />
           </div>
           <datalist id="catalog-method-options">
@@ -182,6 +304,8 @@ export default function CatalogFactorDialog({
               value={values.factorType}
               onChange={(value) => setField('factorType', value)}
               listId="catalog-factor-type-options"
+              required
+              error={fieldErrors.factorType}
             />
             <TextField
               id="catalog-form-presentation"
@@ -189,6 +313,7 @@ export default function CatalogFactorDialog({
               value={values.presentation}
               onChange={(value) => setField('presentation', value)}
               listId="catalog-presentation-options"
+              error={fieldErrors.presentation}
             />
           </div>
           <datalist id="catalog-form-type-options">
@@ -209,6 +334,8 @@ export default function CatalogFactorDialog({
               value={values.fator}
               onChange={(value) => setField('fator', value)}
               inputMode="decimal"
+              required
+              error={fieldErrors.fator}
             />
             <TextField
               id="catalog-form-yield"
@@ -216,6 +343,7 @@ export default function CatalogFactorDialog({
               value={values.rendimentoPercentual}
               onChange={(value) => setField('rendimentoPercentual', value)}
               inputMode="decimal"
+              error={fieldErrors.rendimentoPercentual}
             />
             <TextField
               id="catalog-form-residues"
@@ -223,6 +351,7 @@ export default function CatalogFactorDialog({
               value={values.fatorComResiduos}
               onChange={(value) => setField('fatorComResiduos', value)}
               inputMode="decimal"
+              error={fieldErrors.fatorComResiduos}
             />
           </div>
 
@@ -233,18 +362,21 @@ export default function CatalogFactorDialog({
               value={values.sampleSize}
               onChange={(value) => setField('sampleSize', value)}
               inputMode="numeric"
+              error={fieldErrors.sampleSize}
             />
             <TextField
               id="catalog-form-uncertainty"
               label="Incerteza"
               value={values.incerteza}
               onChange={(value) => setField('incerteza', value)}
+              error={fieldErrors.incerteza}
             />
             <TextField
               id="catalog-form-temp"
               label="Temperatura central (°C)"
               value={values.tempCentroEstudoC}
               onChange={(value) => setField('tempCentroEstudoC', value)}
+              error={fieldErrors.tempCentroEstudoC}
             />
           </div>
 
@@ -255,6 +387,7 @@ export default function CatalogFactorDialog({
               value={values.minFactor}
               onChange={(value) => setField('minFactor', value)}
               inputMode="decimal"
+              error={fieldErrors.minFactor}
             />
             <TextField
               id="catalog-form-max"
@@ -262,6 +395,7 @@ export default function CatalogFactorDialog({
               value={values.maxFactor}
               onChange={(value) => setField('maxFactor', value)}
               inputMode="decimal"
+              error={fieldErrors.maxFactor}
             />
           </div>
 
@@ -272,6 +406,8 @@ export default function CatalogFactorDialog({
               value={values.baseDenominador}
               onChange={(value) => setField('baseDenominador', value)}
               listId="catalog-denominator-options"
+              required
+              error={fieldErrors.baseDenominador}
             />
             <TextField
               id="catalog-form-numerator"
@@ -279,6 +415,8 @@ export default function CatalogFactorDialog({
               value={values.baseNumerador}
               onChange={(value) => setField('baseNumerador', value)}
               listId="catalog-numerator-options"
+              required
+              error={fieldErrors.baseNumerador}
             />
           </div>
           <datalist id="catalog-denominator-options">
@@ -299,12 +437,15 @@ export default function CatalogFactorDialog({
               value={values.fonte}
               onChange={(value) => setField('fonte', value)}
               listId="catalog-source-options"
+              required
+              error={fieldErrors.fonte}
             />
             <TextField
               id="catalog-form-url"
               label="URL da fonte"
               value={values.url}
               onChange={(value) => setField('url', value)}
+              error={fieldErrors.url}
             />
           </div>
           <datalist id="catalog-source-options">
@@ -319,6 +460,7 @@ export default function CatalogFactorDialog({
               label="Localizador"
               value={values.localizador}
               onChange={(value) => setField('localizador', value)}
+              error={fieldErrors.localizador}
             />
             <TextField
               id="catalog-form-status"
@@ -326,6 +468,7 @@ export default function CatalogFactorDialog({
               value={values.status}
               onChange={(value) => setField('status', value)}
               listId="catalog-status-options"
+              error={fieldErrors.status}
             />
           </div>
           <datalist id="catalog-status-options">
@@ -339,6 +482,7 @@ export default function CatalogFactorDialog({
             label="Observação"
             value={values.observacao}
             onChange={(value) => setField('observacao', value)}
+            error={fieldErrors.observacao}
           />
 
           {error ? (

@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/table';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import SupplierForm from './components/supplier-form';
+import TestRecordBadge from '@/components/test-record-badge';
 
 export default function SuppliersPage() {
   const [search, setSearch] = useState('');
@@ -66,7 +67,12 @@ export default function SuppliersPage() {
           <TableBody>
             {filtered.map((sup: Supplier) => (
               <TableRow key={sup.id}>
-                <TableCell className="font-medium">{sup.name}</TableCell>
+                <TableCell className="font-medium">
+                  <span className="flex items-center gap-2">
+                    {sup.name}
+                    <TestRecordBadge values={[sup.name]} />
+                  </span>
+                </TableCell>
                 <TableCell>{sup.contactName || '—'}</TableCell>
                 <TableCell>{sup.phone || '—'}</TableCell>
                 <TableCell>{`${sup.city ?? '—'}/${sup.state ?? '—'}`}</TableCell>

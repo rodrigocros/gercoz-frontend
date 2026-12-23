@@ -133,19 +133,25 @@ export default function RevisionView({
                             <TableCell>{formatFactorValue(item.fc)}</TableCell>
                             <TableCell>{formatFactorValue(item.fco)}</TableCell>
                             <TableCell>
-                              {memory?.pb === null || !memory
-                                ? '—'
-                                : formatQuantity(memory.pb, memory.unit)}
+                              {!memory
+                                ? 'Calculando...'
+                                : memory.pb === null
+                                  ? '—'
+                                  : formatQuantity(memory.pb, memory.unit)}
                             </TableCell>
                             <TableCell>
-                              {memory?.pl === null || !memory
-                                ? '—'
-                                : formatQuantity(memory.pl, memory.unit)}
+                              {!memory
+                                ? 'Calculando...'
+                                : memory.pl === null
+                                  ? '—'
+                                  : formatQuantity(memory.pl, memory.unit)}
                             </TableCell>
                             <TableCell>
-                              {memory?.pc === null || !memory
-                                ? '—'
-                                : formatQuantity(memory.pc, memory.unit)}
+                              {!memory
+                                ? 'Calculando...'
+                                : memory.pc === null
+                                  ? '—'
+                                  : formatQuantity(memory.pc, memory.unit)}
                             </TableCell>
                             <TableCell
                               className={
@@ -153,7 +159,7 @@ export default function RevisionView({
                               }
                             >
                               {!memory
-                                ? '—'
+                                ? 'Calculando...'
                                 : missingPrice
                                   ? 'Sem preço'
                                   : memory.price === null
@@ -171,7 +177,7 @@ export default function RevisionView({
                                 ? memory.lineCost === null
                                   ? '—'
                                   : formatBRL(memory.lineCost)
-                                : '—'}
+                                : 'Calculando...'}
                             </TableCell>
                             <TableCell>
                               {factorSourceLabel(item.factorSource)}
@@ -347,9 +353,7 @@ export default function RevisionView({
               </section>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              Aguardando cálculo da revisão.
-            </p>
+            <p className="text-sm text-muted-foreground">Calculando...</p>
           )}
 
           <section className="space-y-2">

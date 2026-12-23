@@ -7,8 +7,10 @@ import type {
   YieldCatalogMeta,
 } from '@/types/yields';
 
-const invalidateYields = (qc: ReturnType<typeof useQueryClient>) =>
+const invalidateYields = (qc: ReturnType<typeof useQueryClient>) => {
   qc.invalidateQueries({ queryKey: ['yields'] });
+  qc.invalidateQueries({ queryKey: ['technical-sheets'] });
+};
 
 export const useCatalogFactors = (params?: CatalogFilters) =>
   useQuery<YieldCatalogFactor[]>({
