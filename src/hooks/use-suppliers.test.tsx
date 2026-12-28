@@ -84,3 +84,103 @@ describe('useSuppliers', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['suppliers'] });
   });
 });
+
+describe('useSuppliers — homologação e licenças', () => {
+  const setup = () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidateSpy = jest.spyOn(qc, 'invalidateQueries');
+    const localWrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    return { invalidateSpy, localWrapper };
+  };
+
+  it('repassa filtro de homologação para /suppliers', async () => {
+    (api.get as jest.Mock).mockResolvedValueOnce({ data: [] });
+    const { localWrapper } = setup();
+    const { result } = renderHook(
+      () => useSuppliers({ homologationStatus: 'APPROVED' }),
+      { wrapper: localWrapper },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.get).toHaveBeenCalledWith('/suppliers', {
+      params: { homologationStatus: 'APPROVED' },
+    });
+  });
+
+  it('altera homologação via PATCH e invalida suppliers e purchase-orders', async () => {
+    const { useSetSupplierHomologation } = await import('./use-suppliers');
+    (api.patch as jest.Mock).mockResolvedValueOnce({ data: { id: '1' } });
+    const { invalidateSpy, localWrapper } = setup();
+    const { result } = renderHook(() => useSetSupplierHomologation(), {
+      wrapper: localWrapper,
+    });
+    await result.current.mutateAsync({ id: '1', status: 'APPROVED' });
+    expect(api.patch).toHaveBeenCalledWith('/suppliers/1/homologation', {
+      status: 'APPROVED',
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['suppliers'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['purchase-orders'],
+    });
+  });
+
+  it('adiciona licença via POST e invalida suppliers e purchase-orders', async () => {
+    const { useAddSupplierLicense } = await import('./use-suppliers');
+    (api.post as jest.Mock).mockResolvedValueOnce({ data: { id: 'lic-1' } });
+    const { invalidateSpy, localWrapper } = setup();
+    const { result } = renderHook(() => useAddSupplierLicense(), {
+      wrapper: localWrapper,
+    });
+    await result.current.mutateAsync({
+      supplierId: 'sup-1',
+      name: 'Alvará',
+      expiresAt: '2026-12-31',
+    });
+    expect(api.post).toHaveBeenCalledWith('/suppliers/sup-1/licenses', {
+      name: 'Alvará',
+      expiresAt: '2026-12-31',
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['suppliers'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['purchase-orders'],
+    });
+  });
+
+  it('atualiza licença via PATCH e invalida suppliers e purchase-orders', async () => {
+    const { useUpdateSupplierLicense } = await import('./use-suppliers');
+    (api.patch as jest.Mock).mockResolvedValueOnce({ data: { id: 'lic-1' } });
+    const { invalidateSpy, localWrapper } = setup();
+    const { result } = renderHook(() => useUpdateSupplierLicense(), {
+      wrapper: localWrapper,
+    });
+    await result.current.mutateAsync({
+      supplierId: 'sup-1',
+      licenseId: 'lic-1',
+      name: 'Alvará novo',
+    });
+    expect(api.patch).toHaveBeenCalledWith(
+      '/suppliers/sup-1/licenses/lic-1',
+      { name: 'Alvará novo' },
+    );
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['suppliers'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['purchase-orders'],
+    });
+  });
+
+  it('remove licença via DELETE e invalida suppliers e purchase-orders', async () => {
+    const { useDeleteSupplierLicense } = await import('./use-suppliers');
+    (api.delete as jest.Mock).mockResolvedValueOnce({ data: null });
+    const { invalidateSpy, localWrapper } = setup();
+    const { result } = renderHook(() => useDeleteSupplierLicense(), {
+      wrapper: localWrapper,
+    });
+    await result.current.mutateAsync({ supplierId: 'sup-1', licenseId: 'lic-1' });
+    expect(api.delete).toHaveBeenCalledWith('/suppliers/sup-1/licenses/lic-1');
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['suppliers'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['purchase-orders'],
+    });
+  });
+});
