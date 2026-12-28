@@ -3,7 +3,6 @@ import { render, screen } from '@testing-library/react';
 import ProducaoDetalhePage from './page';
 import {
   useProductionOrder,
-  useStartProductionOrder,
   useCancelProductionOrder,
   useExportProductionOrderCsv,
 } from '@/hooks/use-production';
@@ -16,7 +15,6 @@ import type {
 
 jest.mock('@/hooks/use-production', () => ({
   useProductionOrder: jest.fn(),
-  useStartProductionOrder: jest.fn(),
   useCancelProductionOrder: jest.fn(),
   useExportProductionOrderCsv: jest.fn(),
 }));
@@ -42,6 +40,11 @@ jest.mock('./components/close-dialog', () => ({
   default: ({ open }: { open: boolean }) =>
     open ? <div role="dialog" aria-label="fechar" /> : null,
 }));
+jest.mock('./components/start-dialog', () => ({
+  __esModule: true,
+  default: ({ open }: { open: boolean }) =>
+    open ? <div role="dialog" aria-label="iniciar" /> : null,
+}));
 jest.mock('./components/correct-dialog', () => ({
   __esModule: true,
   default: ({ open }: { open: boolean }) =>
@@ -49,7 +52,6 @@ jest.mock('./components/correct-dialog', () => ({
 }));
 
 const mockRefetch = jest.fn();
-const mockStart = jest.fn();
 const mockCancel = jest.fn();
 const mockExport = jest.fn();
 
@@ -140,10 +142,6 @@ beforeEach(() => {
     data: detail,
     isLoading: false,
     refetch: mockRefetch,
-  });
-  (useStartProductionOrder as jest.Mock).mockReturnValue({
-    mutateAsync: mockStart,
-    isPending: false,
   });
   (useCancelProductionOrder as jest.Mock).mockReturnValue({
     mutateAsync: mockCancel,
@@ -275,21 +273,13 @@ describe('ProducaoDetalhePage', () => {
     ).toBeInTheDocument();
   });
 
-  it('em 409 mostra a mensagem e recarrega o detalhe', async () => {
-    mockStart.mockRejectedValue({
-      response: {
-        data: { message: 'Lote alterado por outro usuário' },
-        status: 409,
-      },
-    });
+  it('abre o diálogo de início', async () => {
     const user = userEvent.setup();
     render(<ProducaoDetalhePage />);
     await user.click(screen.getByRole('button', { name: 'Iniciar' }));
-    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Lote alterado por outro usuário',
-    );
-    expect(mockRefetch).toHaveBeenCalled();
+    expect(
+      await screen.findByRole('dialog', { name: 'iniciar' }),
+    ).toBeInTheDocument();
   });
 
   it('abre o diálogo de planejamento', async () => {

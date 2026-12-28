@@ -181,6 +181,18 @@ export default function ConsumptionSection({
     if (apiError) setApiError(null);
   };
 
+  const handleIngredientChange = (ingredientId: string) => {
+    setValues((prev) => {
+      const ingredient = ingredients.find((item) => item.id === ingredientId);
+      return {
+        ...prev,
+        ingredientId,
+        unit: (ingredient?.unit as Unit | undefined) ?? prev.unit,
+      };
+    });
+    if (apiError) setApiError(null);
+  };
+
   const updateEditField = (field: keyof ConsumptionValues, value: string) => {
     setEditValues((prev) => ({ ...prev, [field]: value }));
     if (editError) setEditError(null);
@@ -293,7 +305,9 @@ export default function ConsumptionSection({
 
       {order.consumptions.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Nenhum consumo registrado.
+          {order.status === 'IN_PROGRESS'
+            ? 'Nenhum consumo registrado. Os consumos previstos são gerados ao iniciar o lote.'
+            : 'Nenhum consumo registrado.'}
         </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border">
@@ -340,7 +354,19 @@ export default function ConsumptionSection({
                     )}
                   </TableCell>
                   <TableCell>{formatBRL(consumption.lineCost)}</TableCell>
-                  <TableCell>{consumption.sourceLot ?? '—'}</TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {consumption.fromPlan ? (
+                        <Badge variant="outline">Previsto</Badge>
+                      ) : null}
+                      {consumption.sourceLot ? (
+                        <span>{consumption.sourceLot}</span>
+                      ) : null}
+                      {!consumption.fromPlan && !consumption.sourceLot
+                        ? '—'
+                        : null}
+                    </div>
+                  </TableCell>
                   <TableCell>{consumption.notes ?? '—'}</TableCell>
                   {writable ? (
                     <TableCell>
@@ -381,9 +407,7 @@ export default function ConsumptionSection({
               <span className="text-sm font-medium">Insumo</span>
               <IngredientSelect
                 value={values.ingredientId || null}
-                onChange={(ingredientId) =>
-                  updateField('ingredientId', ingredientId)
-                }
+                onChange={handleIngredientChange}
                 ariaLabel="Insumo consumido"
               />
               {errors.ingredientId ? (

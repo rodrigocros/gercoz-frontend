@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
   useProductionOrder,
-  useStartProductionOrder,
   useCancelProductionOrder,
   useExportProductionOrderCsv,
 } from '@/hooks/use-production';
@@ -29,6 +28,7 @@ import PlanningDialog from './components/planning-dialog';
 import ConsumptionSection from './components/consumption-section';
 import ControlsSection from './components/controls-section';
 import DeviationsSection from './components/deviations-section';
+import StartDialog from './components/start-dialog';
 import CloseDialog from './components/close-dialog';
 import CorrectDialog from './components/correct-dialog';
 
@@ -58,13 +58,11 @@ export default function ProducaoDetalhePage() {
   } = useProductionOrder(id);
   const { user } = useAuth();
 
-  const start = useStartProductionOrder();
   const cancel = useCancelProductionOrder();
   const exportCsv = useExportProductionOrderCsv();
 
   const [planningOpen, setPlanningOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [closeOpen, setCloseOpen] = useState(false);
@@ -98,17 +96,6 @@ export default function ProducaoDetalhePage() {
     order.status,
     user?.role as ProductionRole,
   );
-
-  const handleStart = async () => {
-    setStartError(null);
-    try {
-      await start.mutateAsync(order.id);
-      setStartOpen(false);
-    } catch (error) {
-      setStartError(extractApiError(error));
-      if (isConflictError(error)) refetch();
-    }
-  };
 
   const handleCancel = async () => {
     setCancelError(null);
@@ -174,10 +161,7 @@ export default function ProducaoDetalhePage() {
         {actions.includes('start') ? (
           <Button
             className="h-11"
-            onClick={() => {
-              setStartError(null);
-              setStartOpen(true);
-            }}
+            onClick={() => setStartOpen(true)}
           >
             Iniciar
           </Button>
@@ -324,19 +308,11 @@ export default function ProducaoDetalhePage() {
         <DeviationsSection order={order} />
       </div>
 
-      <ConfirmDialog
+      <StartDialog
+        order={order}
         open={startOpen}
-        title="Iniciar lote?"
-        description={`O lote ${order.code} passará para em andamento.`}
-        confirmLabel="Confirmar"
-        confirmVariant="default"
-        error={startError ?? undefined}
-        confirmDisabled={start.isPending}
-        onConfirm={handleStart}
-        onOpenChange={(open) => {
-          setStartOpen(open);
-          if (!open) setStartError(null);
-        }}
+        onOpenChange={setStartOpen}
+        onConflict={() => refetch()}
       />
 
       <ConfirmDialog

@@ -357,11 +357,11 @@ export default function RevisionView({
           )}
 
           <section className="space-y-2">
-            <h3 className="text-base font-semibold">Necessidade de compra</h3>
+            <h3 className="text-base font-semibold">Consumo previsto</h3>
 
             {purchaseNeeds.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Nenhuma necessidade de compra.
+                Nenhum consumo previsto.
               </p>
             ) : (
               <Table>

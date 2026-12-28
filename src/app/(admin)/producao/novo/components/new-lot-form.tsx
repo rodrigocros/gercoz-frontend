@@ -297,7 +297,7 @@ export default function NewLotForm() {
         disabled={preview.isPending}
         onClick={handlePreview}
       >
-        Calcular necessidade de compra
+        Calcular consumo previsto
       </Button>
 
       {previewError ? (
@@ -308,7 +308,7 @@ export default function NewLotForm() {
         <div className="space-y-3">
           <h2 className="font-medium">Prévia da meta</h2>
           <TotalsSummary totals={previewResult} />
-          <h2 className="font-medium">Necessidade de compra</h2>
+          <h2 className="font-medium">Consumo previsto</h2>
           {previewResult.missingPrices.length > 0 ? (
             <p className="text-sm text-amber-600">
               Insumos sem preço: {previewResult.missingPrices.length}

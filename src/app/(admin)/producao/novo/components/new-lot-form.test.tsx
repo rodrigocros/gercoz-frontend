@@ -90,7 +90,7 @@ describe('NewLotForm', () => {
     await user.clear(screen.getByLabelText('Porções'));
     await user.type(screen.getByLabelText('Porções'), '30');
     await user.click(
-      screen.getByRole('button', { name: 'Calcular necessidade de compra' }),
+      screen.getByRole('button', { name: 'Calcular consumo previsto' }),
     );
     expect(mockPreview).toHaveBeenCalledWith({
       revisionId: 'rev-1',

@@ -96,9 +96,38 @@ describe('ConsumptionSection', () => {
     await user.type(screen.getByLabelText('Lote de origem'), 'L1');
     await user.click(screen.getByRole('button', { name: 'Registrar consumo' }));
     expect(mockAdd).toHaveBeenCalledWith({
-      id: 'o1', ingredientId: 'ing-1', quantity: 1.5, unit: 'G',
+      id: 'o1', ingredientId: 'ing-1', quantity: 1.5, unit: 'KG',
       sourceLot: 'L1',
     });
+  });
+
+  it('usa a unidade do insumo escolhido por padrão', async () => {
+    const user = userEvent.setup();
+    (useIngredients as jest.Mock).mockReturnValue({
+      data: [{ id: 'ing-1', name: 'Peito de frango', unit: 'KG' }],
+    });
+    render(<ConsumptionSection order={baseOrder} />);
+    await user.click(screen.getByRole('combobox', { name: 'Insumo consumido' }));
+    await user.click(await screen.findByRole('option', { name: 'Peito de frango' }));
+    expect(screen.getByRole('combobox', { name: 'Unidade' })).toHaveTextContent('kg');
+  });
+
+  it('marca consumo gerado pelo previsto com o selo Previsto', () => {
+    const order = {
+      ...baseOrder,
+      consumptions: [{ ...baseOrder.consumptions[0], fromPlan: true, sourceLot: null }],
+    };
+    render(<ConsumptionSection order={order} />);
+    expect(screen.getByText('Previsto')).toBeInTheDocument();
+  });
+
+  it('explica os consumos previstos quando lote em andamento ainda não tem consumo', () => {
+    render(<ConsumptionSection order={{ ...baseOrder, consumptions: [] }} />);
+    expect(
+      screen.getByText(
+        'Nenhum consumo registrado. Os consumos previstos são gerados ao iniciar o lote.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('mostra o 400 de conversão do backend e preserva os valores', async () => {
@@ -112,6 +141,8 @@ describe('ConsumptionSection', () => {
     render(<ConsumptionSection order={baseOrder} />);
     await user.click(screen.getByRole('combobox', { name: 'Insumo consumido' }));
     await user.click(await screen.findByRole('option', { name: 'Peito de frango' }));
+    await user.click(screen.getByRole('combobox', { name: 'Unidade' }));
+    await user.click(await screen.findByRole('option', { name: 'l' }));
     await user.type(screen.getByLabelText('Quantidade'), '0,5');
     await user.click(screen.getByRole('button', { name: 'Registrar consumo' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
