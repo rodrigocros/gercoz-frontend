@@ -33,7 +33,7 @@ beforeEach(() => {
 
 describe('InvoiceForm', () => {
   it('valida campos obrigatórios por item sem chamar a API', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onSuccess = jest.fn();
     render(<InvoiceForm onSuccess={onSuccess} />);
 
@@ -52,7 +52,7 @@ describe('InvoiceForm', () => {
   });
 
   it('mostra prévia do rateio e envia os itens com os ajustes', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onSuccess = jest.fn();
     render(<InvoiceForm onSuccess={onSuccess} />);
 
@@ -97,7 +97,7 @@ describe('InvoiceForm', () => {
   });
 
   it('mostra erros de campo devolvidos pelo backend', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockCreate.mockRejectedValueOnce({
       response: {
         data: {
@@ -145,7 +145,7 @@ const fillBasicItem = async (
 
 describe('InvoiceForm — total e detalhamento fiscal', () => {
   it('envia total divergente digitado e mostra erro do servidor no campo', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockCreate.mockRejectedValueOnce({
       response: {
         data: {
@@ -181,7 +181,7 @@ describe('InvoiceForm — total e detalhamento fiscal', () => {
   });
 
   it('detalha IPI por item somando ao total e ao custo e envia taxDetail', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<InvoiceForm />);
     await fillBasicItem(user);
 
@@ -213,7 +213,7 @@ describe('InvoiceForm — total e detalhamento fiscal', () => {
   });
 
   it('detalha ICMS por dentro sem alterar o total e envia valor calculado', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<InvoiceForm />);
     await fillBasicItem(user);
 
@@ -242,7 +242,7 @@ describe('InvoiceForm — total e detalhamento fiscal', () => {
   });
 
   it('desabilita IPI/ST/Imposto Seletivo quando há imposto simples preenchido', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<InvoiceForm />);
     await fillBasicItem(user);
     await user.type(screen.getByLabelText('Impostos por fora (R$)'), '3');
@@ -258,7 +258,7 @@ describe('InvoiceForm — total e detalhamento fiscal', () => {
   });
 
   it('exige total da nota preenchido', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<InvoiceForm />);
     await fillBasicItem(user);
     await user.clear(screen.getByLabelText('Total da nota'));
