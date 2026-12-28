@@ -303,3 +303,40 @@ describe('CloseDialog — consumo previsto', () => {
     expect(screen.getByText(/Consumo registrado: 1 item/)).toBeInTheDocument();
   });
 });
+
+describe('CloseDialog — conflito de prévia', () => {
+  it('em 409 recarrega lote e prévia de consumo', async () => {
+    const refetch = jest.fn();
+    (useConsumptionPreview as jest.Mock).mockReturnValue({
+      data: previewOf(),
+      isLoading: false,
+      isError: false,
+      refetch,
+    });
+    mockClose.mockRejectedValue({
+      response: {
+        data: { message: 'Consumo divergente do previsto' },
+        status: 409,
+      },
+    });
+    const onConflict = jest.fn();
+    const user = userEvent.setup();
+    render(
+      <CloseDialog
+        order={order}
+        open
+        onOpenChange={jest.fn()}
+        onConflict={onConflict}
+      />,
+    );
+    await user.type(screen.getByLabelText('Peso real'), '3,6');
+    await user.type(screen.getByLabelText('Porções reais'), '22');
+    await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    await user.click(screen.getByRole('button', { name: 'Fechar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Consumo divergente do previsto',
+    );
+    expect(onConflict).toHaveBeenCalled();
+    expect(refetch).toHaveBeenCalled();
+  });
+});

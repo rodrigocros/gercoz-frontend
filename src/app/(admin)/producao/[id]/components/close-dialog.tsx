@@ -184,7 +184,10 @@ export default function CloseDialog({
       onOpenChange(false);
     } catch (err) {
       setError(extractApiError(err));
-      if (isConflictError(err)) onConflict?.();
+      if (isConflictError(err)) {
+        onConflict?.();
+        preview.refetch?.();
+      }
     }
   };
 

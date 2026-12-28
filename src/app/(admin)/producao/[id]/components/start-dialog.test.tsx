@@ -154,6 +154,13 @@ describe('StartDialog', () => {
         status: 409,
       },
     });
+    const refetch = jest.fn();
+    (useConsumptionPreview as jest.Mock).mockReturnValue({
+      data: preview(),
+      isLoading: false,
+      isError: false,
+      refetch,
+    });
     const onConflict = jest.fn();
     const onOpenChange = jest.fn();
     const user = userEvent.setup();
@@ -171,6 +178,7 @@ describe('StartDialog', () => {
       'Estoque insuficiente para iniciar o lote',
     );
     expect(onConflict).toHaveBeenCalled();
+    expect(refetch).toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
