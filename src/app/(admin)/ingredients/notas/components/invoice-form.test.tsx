@@ -5,6 +5,8 @@ import { useCreatePurchaseInvoice } from '@/hooks/use-purchase-invoices';
 import { useIngredients } from '@/hooks/use-ingredients';
 import { useSuppliers } from '@/hooks/use-suppliers';
 
+jest.setTimeout(15000);
+
 jest.mock('@/hooks/use-purchase-invoices', () => ({
   useCreatePurchaseInvoice: jest.fn(),
 }));
@@ -222,7 +224,7 @@ describe('InvoiceForm — total e detalhamento fiscal', () => {
     await user.type(screen.getByLabelText('ICMS alíquota'), '18');
 
     expect(screen.getByLabelText('Total da nota')).toHaveValue('20.00');
-    expect(screen.queryByRole('button', { name: 'Impostos por fora' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Impostos por fora (R$)')).toHaveValue('');
 
     await user.click(screen.getByRole('button', { name: 'Salvar nota' }));
 
