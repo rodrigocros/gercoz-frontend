@@ -558,8 +558,10 @@ export const validateClose = (
 
 export const buildCloseInput = (
   values: CloseValues,
+  confirmDivergence = false,
 ): CloseProductionOrderInput => {
   const input: CloseProductionOrderInput = {};
+  if (confirmDivergence) input.confirmDivergence = true;
 
   const weight = parseDecimal(values.actualWeight);
   if (weight !== undefined) input.actualWeight = weight;

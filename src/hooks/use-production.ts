@@ -6,6 +6,7 @@ import type {
   ApprovedRevisionOption,
   CloseProductionOrderInput,
   ConsumptionInput,
+  ConsumptionPreview,
   ConsumptionUpdateInput,
   ControlInput,
   CorrectProductionOrderInput,
@@ -75,6 +76,16 @@ export const useUpdateProductionOrder = () => {
     onSuccess: () => invalidateProduction(qc),
   });
 };
+
+export const useConsumptionPreview = (id: string, enabled = true) =>
+  useQuery<ConsumptionPreview>({
+    queryKey: ['production', 'orders', id, 'consumption-preview'],
+    queryFn: () =>
+      api
+        .get(`/production/orders/${id}/consumption-preview`)
+        .then((r) => r.data),
+    enabled: !!id && enabled,
+  });
 
 export const useStartProductionOrder = () => {
   const qc = useQueryClient();

@@ -39,7 +39,7 @@ const baseOrder: ProductionOrderDetail = {
     ingredientUnit: 'KG', sourceLot: 'L1', quantity: 1.5, unit: 'KG',
     quantityInIngredientUnit: 1.5, unitPrice: 20,
     priceValidFrom: '2026-12-01T00:00:00.000Z', priceMissing: false,
-    lineCost: 30, notes: 'Resfriado',
+    fromPlan: false, lineCost: 30, notes: 'Resfriado',
   }],
   controls: [],
   summary: {

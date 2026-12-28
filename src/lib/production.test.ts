@@ -301,6 +301,13 @@ describe('fechamento', () => {
       leftoverDestination: 'Equipe', packagingCost: 1.5,
     });
   });
+
+  it('só envia confirmação de divergência quando marcada', () => {
+    expect(buildCloseInput(values)).not.toHaveProperty('confirmDivergence');
+    expect(buildCloseInput(values, true)).toMatchObject({
+      confirmDivergence: true,
+    });
+  });
 });
 
 describe('correção auditada', () => {

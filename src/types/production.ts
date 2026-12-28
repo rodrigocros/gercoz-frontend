@@ -84,8 +84,29 @@ export interface ProductionConsumptionDetail {
   unitPrice: number | null;
   priceValidFrom: string | null;
   priceMissing: boolean;
+  fromPlan: boolean;
   lineCost: number | null;
   notes: string | null;
+}
+
+export interface ConsumptionPreviewItem {
+  ingredientId: string;
+  ingredientName: string;
+  unit: Unit;
+  plannedQuantity: number;
+  recordedQuantity: number;
+  currentStock: number;
+  projectedStock: number | null;
+  sufficient: boolean;
+  divergent: boolean;
+}
+
+export interface ConsumptionPreview {
+  status: ProductionStatus;
+  items: ConsumptionPreviewItem[];
+  hasConsumption: boolean;
+  hasDivergence: boolean;
+  hasInsufficientStock: boolean;
 }
 
 export interface ProductionControlDetail {
@@ -276,6 +297,7 @@ export interface CloseProductionOrderInput {
   packagingCost?: number;
   otherCosts?: number;
   notes?: string;
+  confirmDivergence?: boolean;
 }
 
 /** Payload de correção auditada (`POST /production/orders/:id/correct`). */
