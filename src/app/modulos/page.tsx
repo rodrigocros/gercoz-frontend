@@ -22,6 +22,7 @@ const MODULE_CONFIG: Record<string, Module[]> = {
     { title: 'Produtos', subtitle: 'Cardápio', icon: '🍽️', href: '/products' },
     { title: 'Insumos', subtitle: 'Estoque', icon: '🧂', href: '/ingredients' },
     { title: 'Fornecedor', subtitle: 'Cadastro', icon: '🏭', href: '/suppliers' },
+    { title: 'Pedidos de compra', subtitle: 'Solicitações e recebimentos', icon: '🧾', href: '/pedidos-compra' },
     { title: 'PDV', subtitle: 'Ponto de venda', icon: '🛒', href: '/pdv' },
     { title: 'Pedidos', subtitle: 'Em aberto', icon: '📋', href: '/pdv/orders' },
     { title: 'Cardápio', subtitle: 'Menu digital', icon: '🍕', href: '/menu' },
@@ -39,12 +40,14 @@ const MODULE_CONFIG: Record<string, Module[]> = {
   ],
   COOK: [
     { title: 'KDS', subtitle: 'Cozinha', icon: '👨‍🍳', href: '/kds' },
+    { title: 'Pedidos de compra', subtitle: 'Solicitações e recebimentos', icon: '🧾', href: '/pedidos-compra' },
   ],
   CHEF: [
     { title: 'Fichas Técnicas', subtitle: 'Formulação e custos', icon: '📋', href: '/fichas' },
     { title: 'Rendimento', subtitle: 'Fatores de rendimento', icon: '⚖️', href: '/rendimento' },
     { title: 'Produção', subtitle: 'Lotes e diário', icon: '🍲', href: '/producao' },
     { title: 'Desvios', subtitle: 'Ocorrências', icon: '⚠️', href: '/desvios' },
+    { title: 'Pedidos de compra', subtitle: 'Solicitações e recebimentos', icon: '🧾', href: '/pedidos-compra' },
   ],
 };
 

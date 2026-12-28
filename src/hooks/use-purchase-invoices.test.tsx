@@ -26,6 +26,7 @@ const INVENTORY_KEYS = [
   ['suppliers'],
   ['purchases'],
   ['purchase-invoices'],
+  ['purchase-orders'],
   ['stock-movements'],
   ['yields'],
   ['dashboard'],

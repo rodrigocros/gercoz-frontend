@@ -13,6 +13,7 @@ export const invalidateInventoryQueries = (
     ['yields'],
     ['purchases'],
     ['purchase-invoices'],
+    ['purchase-orders'],
     ['stock-movements'],
     ['dashboard'],
     ['products'],

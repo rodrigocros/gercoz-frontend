@@ -150,3 +150,26 @@ describe('ModulosPage', () => {
     expect(screen.queryByText('Desvios')).not.toBeInTheDocument();
   });
 });
+
+
+describe('ModulosPage — Pedidos de compra', () => {
+  it('mostra Pedidos de compra para ADMIN e navega', () => {
+    renderWithRole('ADMIN');
+    expect(screen.getByText('Pedidos de compra')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Pedidos de compra'));
+    expect(mockPush).toHaveBeenCalledWith('/pedidos-compra');
+  });
+
+  it('mostra Pedidos de compra para CHEF e COOK', () => {
+    renderWithRole('CHEF');
+    expect(screen.getByText('Pedidos de compra')).toBeInTheDocument();
+    cleanup();
+    renderWithRole('COOK');
+    expect(screen.getByText('Pedidos de compra')).toBeInTheDocument();
+  });
+
+  it('não mostra Pedidos de compra para CASHIER', () => {
+    renderWithRole('CASHIER');
+    expect(screen.queryByText('Pedidos de compra')).not.toBeInTheDocument();
+  });
+});
