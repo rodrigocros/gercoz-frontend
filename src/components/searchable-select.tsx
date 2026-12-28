@@ -11,6 +11,7 @@ export interface SearchableSelectOption {
   label: string;
   description?: string;
   keywords?: string;
+  disabled?: boolean;
 }
 
 interface SearchableSelectProps {
@@ -121,11 +122,13 @@ export default function SearchableSelect({
                         type="button"
                         role="option"
                         aria-selected={active}
+                        disabled={option.disabled}
                         className={cn(
-                          'flex w-full items-start gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent focus:bg-accent focus:outline-none',
+                          'flex w-full items-start gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent focus:bg-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
                           active && 'bg-accent/60',
                         )}
                         onClick={() => {
+                          if (option.disabled) return;
                           onChange(option.value);
                           setOpen(false);
                         }}
