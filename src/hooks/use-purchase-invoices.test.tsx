@@ -73,15 +73,50 @@ describe('usePurchaseInvoices', () => {
     });
     await result.current.mutateAsync({
       supplierId: 's1',
+      totalValue: 10,
       items: [{ ingredientId: 'i1', quantity: 2, unitPrice: 5 }],
     });
     expect(api.post).toHaveBeenCalledWith('/purchase-invoices', {
       supplierId: 's1',
+      totalValue: 10,
       items: [{ ingredientId: 'i1', quantity: 2, unitPrice: 5 }],
     });
     for (const queryKey of INVENTORY_KEYS) {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
     }
+  });
+
+  it('envia totalValue e taxDetail do item ao criar nota', async () => {
+    (api.post as jest.Mock).mockResolvedValueOnce({ data: { id: 'n1' } });
+    const { result } = renderHook(() => useCreatePurchaseInvoice(), {
+      wrapper,
+    });
+    await result.current.mutateAsync({
+      supplierId: 's1',
+      totalValue: 110,
+      taxes: 10,
+      items: [
+        {
+          ingredientId: 'i1',
+          quantity: 2,
+          unitPrice: 50,
+          taxDetail: { ncm: '12345678', ipi: { cst: '50', value: 5 } },
+        },
+      ],
+    });
+    expect(api.post).toHaveBeenCalledWith('/purchase-invoices', {
+      supplierId: 's1',
+      totalValue: 110,
+      taxes: 10,
+      items: [
+        {
+          ingredientId: 'i1',
+          quantity: 2,
+          unitPrice: 50,
+          taxDetail: { ncm: '12345678', ipi: { cst: '50', value: 5 } },
+        },
+      ],
+    });
   });
 
   it('exclui nota e invalida as consultas', async () => {

@@ -71,11 +71,12 @@ describe('InvoiceForm', () => {
     await user.type(screen.getByLabelText(/Valor unitário 2/), '10');
 
     await user.type(screen.getByLabelText('Frete'), '5');
-    await user.type(screen.getByLabelText('Impostos'), '1');
+    await user.type(screen.getByLabelText('Impostos por fora (R$)'), '1');
     await user.type(screen.getByLabelText('Desconto'), '2');
 
     expect(screen.getByText('Prévia do rateio')).toBeInTheDocument();
     expect(screen.getByText('R$ 34,00')).toBeInTheDocument();
+    expect(screen.getByLabelText('Total da nota')).toHaveValue('34.00');
 
     await user.click(screen.getByRole('button', { name: 'Salvar nota' }));
 
@@ -86,6 +87,7 @@ describe('InvoiceForm', () => {
       freight: 5,
       taxes: 1,
       discount: 2,
+      totalValue: 34,
       items: [
         { ingredientId: 'ing-1', quantity: 2, unitPrice: 10 },
         { ingredientId: 'ing-2', quantity: 1, unitPrice: 10 },
@@ -126,5 +128,144 @@ describe('InvoiceForm', () => {
       'aria-invalid',
       'true',
     );
+  });
+});
+
+
+const fillBasicItem = async (
+  user: ReturnType<typeof userEvent.setup>,
+) => {
+  await user.click(screen.getByRole('combobox', { name: 'Fornecedor' }));
+  await user.click(await screen.findByRole('option', { name: 'Fornecedor A' }));
+  await user.click(screen.getByRole('combobox', { name: 'Insumo 1' }));
+  await user.click(await screen.findByRole('option', { name: 'Farinha (KG)' }));
+  await user.type(screen.getByLabelText(/Quantidade 1/), '2');
+  await user.type(screen.getByLabelText(/Valor unitário 1/), '10');
+};
+
+describe('InvoiceForm — total e detalhamento fiscal', () => {
+  it('envia total divergente digitado e mostra erro do servidor no campo', async () => {
+    const user = userEvent.setup();
+    mockCreate.mockRejectedValueOnce({
+      response: {
+        data: {
+          message:
+            'O total da nota não corresponde à composição dos itens e ajustes',
+          fieldErrors: {
+            totalValue:
+              'O total da nota não corresponde à composição dos itens e ajustes',
+          },
+        },
+      },
+    });
+    render(<InvoiceForm />);
+    await fillBasicItem(user);
+    await user.clear(screen.getByLabelText('Total da nota'));
+    await user.type(screen.getByLabelText('Total da nota'), '25');
+    await user.click(screen.getByRole('button', { name: 'Salvar nota' }));
+
+    await waitFor(() =>
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ totalValue: 25 }),
+      ),
+    );
+    expect(
+      await screen.findByText(
+        'O total da nota não corresponde à composição dos itens e ajustes',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Total da nota')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+  });
+
+  it('detalha IPI por item somando ao total e ao custo e envia taxDetail', async () => {
+    const user = userEvent.setup();
+    render(<InvoiceForm />);
+    await fillBasicItem(user);
+
+    await user.click(screen.getByText('Detalhamento fiscal (opcional)'));
+    await user.type(screen.getByLabelText('IPI valor'), '5');
+
+    expect(screen.getByLabelText('Total da nota')).toHaveValue('25.00');
+    expect(screen.getByLabelText('Impostos por fora (R$)')).toBeDisabled();
+    expect(
+      screen.getByText('Preenchido pelo detalhamento fiscal dos itens'),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Salvar nota' }));
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        totalValue: 25,
+        items: [
+          {
+            ingredientId: 'ing-1',
+            quantity: 2,
+            unitPrice: 10,
+            taxDetail: { ipi: { value: 5 } },
+          },
+        ],
+      }),
+    );
+  });
+
+  it('detalha ICMS por dentro sem alterar o total e envia valor calculado', async () => {
+    const user = userEvent.setup();
+    render(<InvoiceForm />);
+    await fillBasicItem(user);
+
+    await user.click(screen.getByText('Detalhamento fiscal (opcional)'));
+    await user.type(screen.getByLabelText('ICMS base de cálculo'), '100');
+    await user.type(screen.getByLabelText('ICMS alíquota'), '18');
+
+    expect(screen.getByLabelText('Total da nota')).toHaveValue('20.00');
+    expect(screen.queryByRole('button', { name: 'Impostos por fora' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Salvar nota' }));
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        totalValue: 20,
+        items: [
+          expect.objectContaining({
+            taxDetail: {
+              icms: { base: 100, rate: 18, value: 18 },
+            },
+          }),
+        ],
+      }),
+    );
+  });
+
+  it('desabilita IPI/ST/Imposto Seletivo quando há imposto simples preenchido', async () => {
+    const user = userEvent.setup();
+    render(<InvoiceForm />);
+    await fillBasicItem(user);
+    await user.type(screen.getByLabelText('Impostos por fora (R$)'), '3');
+
+    expect(screen.getByLabelText('IPI valor')).toBeDisabled();
+    expect(screen.getByLabelText('ST valor')).toBeDisabled();
+    expect(screen.getByLabelText('Imposto Seletivo valor')).toBeDisabled();
+    expect(
+      screen.getByText(
+        'Limpe "Impostos por fora (R$)" para detalhar por item',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('exige total da nota preenchido', async () => {
+    const user = userEvent.setup();
+    render(<InvoiceForm />);
+    await fillBasicItem(user);
+    await user.clear(screen.getByLabelText('Total da nota'));
+
+    await user.click(screen.getByRole('button', { name: 'Salvar nota' }));
+
+    expect(await screen.findByText('Informe o total da nota')).toBeInTheDocument();
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 });

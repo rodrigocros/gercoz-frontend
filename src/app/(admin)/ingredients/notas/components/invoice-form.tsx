@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useIngredients } from '@/hooks/use-ingredients';
 import type { Ingredient } from '@/hooks/use-ingredients';
 import { useSuppliers } from '@/hooks/use-suppliers';
@@ -11,6 +11,13 @@ import type {
   PurchaseInvoiceItemInput,
 } from '@/hooks/use-purchase-invoices';
 import { allocateInvoicePreview } from '@/lib/invoice-allocation';
+import {
+  emptyTaxDetailDraft,
+  hasDetailedOutsideTax,
+  outsideTaxesFromDetails,
+  taxDetailDraftToInput,
+  type TaxDetailDraft,
+} from '@/lib/invoice-tax';
 import { extractApiError, extractFieldErrors } from '@/lib/api-error';
 import { formatBRL, formatQuantity, parseDecimal } from '@/lib/number';
 import type { Unit } from '@/types/technical-sheet';
@@ -18,6 +25,7 @@ import { todayLocalISO } from '@/lib/date-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import SearchableSelect from '@/components/searchable-select';
+import PurchaseTaxDetail from '@/components/purchase-tax-detail';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -43,6 +51,7 @@ interface DraftItemRow {
   lot: string;
   expiryDate: string;
   notes: string;
+  taxDetail: TaxDetailDraft;
 }
 
 let rowSequence = 0;
@@ -59,6 +68,7 @@ const blankRow = (): DraftItemRow => ({
   lot: '',
   expiryDate: '',
   notes: '',
+  taxDetail: emptyTaxDetailDraft(),
 });
 
 interface InvoiceFormProps {
@@ -95,6 +105,8 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
   const [discount, setDiscount] = useState('');
   const [taxes, setTaxes] = useState('');
   const [notes, setNotes] = useState('');
+  const [totalValue, setTotalValue] = useState('');
+  const [totalTouched, setTotalTouched] = useState(false);
   const [items, setItems] = useState<DraftItemRow[]>([blankRow()]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<string | null>(null);
@@ -111,7 +123,7 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
 
   const updateItem = (
     index: number,
-    field: keyof Omit<DraftItemRow, 'rowKey'>,
+    field: keyof Omit<DraftItemRow, 'rowKey' | 'taxDetail'>,
     value: string,
   ) => {
     setItems((current) =>
@@ -125,6 +137,14 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
       delete next.items;
       return next;
     });
+  };
+
+  const updateItemTaxDetail = (index: number, taxDetail: TaxDetailDraft) => {
+    setItems((current) =>
+      current.map((row, rowIndex) =>
+        rowIndex === index ? { ...row, taxDetail } : row,
+      ),
+    );
   };
 
   const addItem = () => {
@@ -150,6 +170,15 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
     [items],
   );
 
+  const taxDetails = useMemo(
+    () => items.map((row) => row.taxDetail),
+    [items],
+  );
+  const hasDetailedOutside = hasDetailedOutsideTax(taxDetails);
+  const effectiveOutside = hasDetailedOutside
+    ? outsideTaxesFromDetails(taxDetails)
+    : (parseDecimal(taxes) ?? 0);
+
   const preview = useMemo(() => {
     const valid = parsedItems.every(
       (item) =>
@@ -167,10 +196,16 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
       {
         freight: parseDecimal(freight),
         discount: parseDecimal(discount),
-        taxes: parseDecimal(taxes),
+        taxes: effectiveOutside,
       },
     );
-  }, [parsedItems, freight, discount, taxes]);
+  }, [parsedItems, freight, discount, effectiveOutside]);
+
+  useEffect(() => {
+    if (!totalTouched) {
+      setTotalValue(preview ? preview.totalValue.toFixed(2) : '');
+    }
+  }, [preview, totalTouched]);
 
   const validate = (): Record<string, string> => {
     const next: Record<string, string> = {};
@@ -201,7 +236,7 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
     const adjustments: [string, string, string][] = [
       ['freight', freight, 'Frete'],
       ['discount', discount, 'Desconto'],
-      ['taxes', taxes, 'Impostos'],
+      ['taxes', taxes, 'Impostos por fora'],
     ];
     for (const [field, raw, label] of adjustments) {
       if (!raw.trim()) continue;
@@ -231,6 +266,11 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
       }
     }
 
+    const parsedTotal = parseDecimal(totalValue);
+    if (parsedTotal === undefined || parsedTotal <= 0) {
+      next.totalValue = 'Informe o total da nota';
+    }
+
     return next;
   };
 
@@ -252,8 +292,11 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
         if (row.lot.trim()) item.lot = row.lot.trim();
         if (row.expiryDate) item.expiryDate = row.expiryDate;
         if (row.notes.trim()) item.notes = row.notes.trim();
+        const taxDetail = taxDetailDraftToInput(row.taxDetail);
+        if (taxDetail) item.taxDetail = taxDetail;
         return item;
       }),
+      totalValue: parseDecimal(totalValue) as number,
     };
     if (invoiceNumber.trim()) payload.invoiceNumber = invoiceNumber.trim();
     if (accessKey.trim()) payload.accessKey = accessKey.trim();
@@ -277,13 +320,18 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
       setDiscount('');
       setTaxes('');
       setNotes('');
+      setTotalValue('');
+      setTotalTouched(false);
       setItems([blankRow()]);
       setErrors({});
       onSuccess?.();
     } catch (error) {
       const fieldErrors = extractFieldErrors(error);
       setErrors((current) => ({ ...current, ...fieldErrors }));
-      setApiError(extractApiError(error));
+      const message = extractApiError(error);
+      setApiError(
+        Object.values(fieldErrors).includes(message) ? null : message,
+      );
     } finally {
       setSaving(false);
     }
@@ -515,6 +563,13 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
                   ) : null}
                 </div>
 
+                <PurchaseTaxDetail
+                  idPrefix={`invoice-item-${index}`}
+                  value={row.taxDetail}
+                  onChange={(next) => updateItemTaxDetail(index, next)}
+                  disabledOutside={(parseDecimal(taxes) ?? 0) > 0}
+                />
+
                 {rowPreview ? (
                   <p className="text-xs text-muted-foreground">
                     Bruto {formatBRL(rowPreview.grossValue)} · Rateio{' '}
@@ -530,7 +585,7 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-2">
           <Label htmlFor="invoice-freight">Frete</Label>
           <Input
@@ -544,15 +599,25 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
           <FieldError message={errors.freight} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="invoice-taxes">Impostos</Label>
+          <Label htmlFor="invoice-taxes">Impostos por fora (R$)</Label>
           <Input
             id="invoice-taxes"
             className="h-11"
             inputMode="decimal"
             value={taxes}
+            disabled={hasDetailedOutside}
             aria-invalid={!!errors.taxes}
             onChange={(event) => setTaxes(event.target.value)}
           />
+          {hasDetailedOutside ? (
+            <p className="text-xs text-muted-foreground">
+              Preenchido pelo detalhamento fiscal dos itens
+            </p>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            ICMS, PIS e COFINS já estão no preço do item; informe aqui só o que
+            soma por fora, como IPI/ST — ou detalhe por item.
+          </p>
           <FieldError message={errors.taxes} />
         </div>
         <div className="space-y-2">
@@ -566,6 +631,27 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
             onChange={(event) => setDiscount(event.target.value)}
           />
           <FieldError message={errors.discount} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="invoice-total-value">Total da nota *</Label>
+          <Input
+            id="invoice-total-value"
+            aria-label="Total da nota"
+            className="h-11"
+            inputMode="decimal"
+            value={totalValue}
+            aria-invalid={!!errors.totalValue}
+            onChange={(event) => {
+              setTotalValue(event.target.value);
+              setTotalTouched(true);
+              setErrors((current) => {
+                const next = { ...current };
+                delete next.totalValue;
+                return next;
+              });
+            }}
+          />
+          <FieldError message={errors.totalValue} />
         </div>
       </div>
 
@@ -627,21 +713,33 @@ export default function InvoiceForm({ onSuccess }: InvoiceFormProps) {
               </TableBody>
             </Table>
           </div>
-          <dl className="grid gap-3 text-sm sm:grid-cols-3">
+          <dl className="grid gap-3 text-sm sm:grid-cols-5">
             <div>
-              <dt className="text-xs text-muted-foreground">Valor bruto</dt>
+              <dt className="text-xs text-muted-foreground">Itens</dt>
               <dd className="font-medium">{formatBRL(preview.grossTotal)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">
-                Frete + impostos - desconto
-              </dt>
+              <dt className="text-xs text-muted-foreground">Frete</dt>
               <dd className="font-medium">
-                {formatBRL(preview.adjustmentTotal)}
+                {formatBRL(parseDecimal(freight) ?? 0)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Total da nota</dt>
+              <dt className="text-xs text-muted-foreground">
+                Impostos por fora
+              </dt>
+              <dd className="font-medium">{formatBRL(effectiveOutside)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Desconto</dt>
+              <dd className="font-medium">
+                − {formatBRL(parseDecimal(discount) ?? 0)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">
+                Total da composição
+              </dt>
               <dd className="font-semibold">{formatBRL(preview.totalValue)}</dd>
             </div>
           </dl>
