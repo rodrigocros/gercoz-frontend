@@ -24,6 +24,7 @@ import PurchaseForm from './components/purchase-form';
 import PriceHistoryChart from './components/price-history-chart';
 import PurchaseHistory from './components/purchase-history';
 import StockManualDialog from './components/stock-manual-dialog';
+import IngredientImportDialog from './components/ingredient-import-dialog';
 import type { StockManualMode } from './components/stock-manual-dialog';
 import { useIngredientPurchases, useDeletePurchase } from '@/hooks/use-purchases';
 import TestRecordBadge from '@/components/test-record-badge';
@@ -79,6 +80,7 @@ export default function IngredientsPage() {
   const { data: ingredients = [], isLoading } = useIngredients();
   const [editing, setEditing] = useState<Ingredient | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [historyFor, setHistoryFor] = useState<Ingredient | null>(null);
   const [purchaseFor, setPurchaseFor] = useState<Ingredient | null>(null);
   const [purchaseHistoryFor, setPurchaseHistoryFor] = useState<Ingredient | null>(null);
@@ -88,8 +90,10 @@ export default function IngredientsPage() {
   } | null>(null);
   const deleteIngredient = useDeleteIngredient();
 
-  const filtered = ingredients.filter((i: Ingredient) =>
-    i.name.toLowerCase().includes(search.toLowerCase()),
+  const filtered = ingredients.filter(
+    (i: Ingredient) =>
+      i.name.toLowerCase().includes(search.toLowerCase()) ||
+      (i.category ?? '').toLowerCase().includes(search.toLowerCase()),
   );
 
   return (
@@ -115,6 +119,9 @@ export default function IngredientsPage() {
             onChange={(e) => setSearch(e.target.value)}
             className="w-full sm:w-48"
           />
+          <Button variant="outline" onClick={() => setImportOpen(true)}>
+            Importar CSV
+          </Button>
           <Button
             onClick={() => {
               setEditing(null);
@@ -128,11 +135,14 @@ export default function IngredientsPage() {
 
       {isLoading ? (
         <p className="text-gray-500">Carregando...</p>
+      ) : filtered.length === 0 ? (
+        <p className="text-gray-500">Nenhum insumo encontrado.</p>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Nome</TableHead>
+              <TableHead>Categoria</TableHead>
               <TableHead>Unidade</TableHead>
               <TableHead>Custo</TableHead>
               <TableHead>Estoque</TableHead>
@@ -151,6 +161,7 @@ export default function IngredientsPage() {
                     <TestRecordBadge values={[ing.name]} />
                   </span>
                 </TableCell>
+                <TableCell>{ing.category || '—'}</TableCell>
                 <TableCell>{ing.unit}</TableCell>
                 <TableCell>{formatBRL(ing.costPrice)}</TableCell>
                 <TableCell>
@@ -233,6 +244,11 @@ export default function IngredientsPage() {
           </TableBody>
         </Table>
       )}
+
+      <IngredientImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+      />
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="max-w-lg">

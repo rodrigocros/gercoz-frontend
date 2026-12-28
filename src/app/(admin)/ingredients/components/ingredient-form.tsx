@@ -19,6 +19,7 @@ const schema = z.object({
   name: z.string().min(1, 'Nome obrigatório'),
   unit: z.enum(['G', 'KG', 'ML', 'L', 'UN']),
   minStock: z.coerce.number().min(0),
+  category: z.string().optional(),
 });
 
 type FormInput = z.input<typeof schema>;
@@ -45,14 +46,22 @@ export default function IngredientForm({ ingredient, onSuccess }: Props) {
       name: ingredient?.name ?? '',
       unit: (ingredient?.unit as FormData['unit']) ?? 'KG',
       minStock: ingredient?.minStock ?? 0,
+      category: ingredient?.category ?? '',
     },
   });
 
   const onSubmit = async (data: FormData) => {
+    const category = data.category?.trim();
+    const payload = {
+      name: data.name,
+      unit: data.unit,
+      minStock: data.minStock,
+      ...(category ? { category } : {}),
+    };
     if (ingredient) {
-      await update.mutateAsync({ id: ingredient.id, ...data });
+      await update.mutateAsync({ id: ingredient.id, ...payload });
     } else {
-      await create.mutateAsync(data);
+      await create.mutateAsync(payload);
     }
     onSuccess();
   };
@@ -67,6 +76,11 @@ export default function IngredientForm({ ingredient, onSuccess }: Props) {
         <Label htmlFor="ing-name">Nome</Label>
         <Input id="ing-name" {...register('name')} />
         {errors.name && <p className="text-red-500 text-sm">{errors.name.message}</p>}
+      </div>
+
+      <div>
+        <Label htmlFor="ingredient-category">Categoria</Label>
+        <Input id="ingredient-category" {...register('category')} />
       </div>
 
       <div>

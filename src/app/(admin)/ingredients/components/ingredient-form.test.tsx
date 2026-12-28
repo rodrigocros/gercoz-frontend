@@ -85,3 +85,35 @@ describe('IngredientForm', () => {
     expect(onSuccess).toHaveBeenCalled();
   });
 });
+
+
+describe('IngredientForm — categoria', () => {
+  it('envia category no submit quando preenchida', async () => {
+    render(<IngredientForm onSuccess={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText('Nome'), {
+      target: { value: 'Arroz' },
+    });
+    fireEvent.change(screen.getByLabelText('Categoria'), {
+      target: { value: '  Grãos e farinhas  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /salvar/i }));
+
+    await waitFor(() => expect(mockCreate.mutateAsync).toHaveBeenCalled());
+    expect(mockCreate.mutateAsync).toHaveBeenCalledWith({
+      name: 'Arroz',
+      unit: 'KG',
+      minStock: 0,
+      category: 'Grãos e farinhas',
+    });
+  });
+
+  it('exibe a categoria ao editar', () => {
+    render(
+      <IngredientForm
+        ingredient={{ ...ingredient, category: 'Laticínios' }}
+        onSuccess={jest.fn()}
+      />,
+    );
+    expect(screen.getByLabelText('Categoria')).toHaveValue('Laticínios');
+  });
+});

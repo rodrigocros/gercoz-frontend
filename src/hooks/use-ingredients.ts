@@ -11,6 +11,7 @@ export interface Ingredient {
   minStock: number;
   supplierId?: string | null;
   supplier?: { id: string; name: string } | null;
+  category?: string | null;
   purchaseCount?: number;
   isActive: boolean;
   priceHistory?: { price: number; changedAt: string }[];
@@ -91,6 +92,58 @@ export const useRegisterStockLoss = (ingredientId: string) => {
       api
         .post(`/ingredients/${ingredientId}/stock/loss`, input)
         .then((r) => r.data),
+    onSuccess: () => invalidateInventoryQueries(qc),
+  });
+};
+
+export type IngredientImportStatus =
+  | 'NEW'
+  | 'EXISTING'
+  | 'DUPLICATE'
+  | 'INVALID';
+
+export interface IngredientImportPreviewRow {
+  line: number;
+  name: string;
+  category: string | null;
+  unit: string;
+  minStock: number;
+  status: IngredientImportStatus;
+  errors: string[];
+}
+
+export interface IngredientImportPreview {
+  totalRows: number;
+  newCount: number;
+  existingCount: number;
+  duplicateCount: number;
+  invalidCount: number;
+  byCategory: Array<{ category: string; count: number }>;
+  rows: IngredientImportPreviewRow[];
+}
+
+export interface IngredientImportResult {
+  createdCount: number;
+  skippedCount: number;
+  byCategory: Array<{ category: string; count: number }>;
+}
+
+export interface IngredientImportInput {
+  csv: string;
+  filename?: string;
+}
+
+export const usePreviewIngredientImport = () =>
+  useMutation({
+    mutationFn: (input: IngredientImportInput) =>
+      api.post('/ingredients/import/preview', input).then((r) => r.data),
+  });
+
+export const useImportIngredients = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: IngredientImportInput) =>
+      api.post('/ingredients/import', input).then((r) => r.data),
     onSuccess: () => invalidateInventoryQueries(qc),
   });
 };
