@@ -1,13 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useCloseProductionOrder } from '@/hooks/use-production';
+import {
+  useCloseProductionOrder,
+  useConsumptionPreview,
+} from '@/hooks/use-production';
 import {
   buildCloseInput,
   calculatedLeftover,
   validateClose,
 } from '@/lib/production';
-import { formatQuantity, parseDecimal } from '@/lib/number';
+import { formatBRL, formatQuantity, parseDecimal } from '@/lib/number';
 import { extractApiError, isConflictError } from '@/lib/api-error';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
@@ -87,10 +90,12 @@ export default function CloseDialog({
   onConflict,
 }: CloseDialogProps) {
   const close = useCloseProductionOrder();
+  const preview = useConsumptionPreview(order.id, open);
   const [values, setValues] = useState<CloseValues>(() => initialValues(order));
   const [errors, setErrors] = useState<CloseErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmDivergence, setConfirmDivergence] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -98,9 +103,21 @@ export default function CloseDialog({
       setErrors({});
       setError(null);
       setConfirmOpen(false);
+      setConfirmDivergence(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const previewItems = preview.data?.items ?? [];
+  const blockedByZeroConsumption =
+    preview.data !== undefined &&
+    previewItems.some((item) => item.plannedQuantity > 0) &&
+    !preview.data.hasConsumption;
+  const hasDivergence = preview.data?.hasDivergence === true;
+  const divergentItems = previewItems.filter((item) => item.divergent);
+  const missingPriceNames = order.consumptions
+    .filter((consumption) => consumption.priceMissing)
+    .map((consumption) => consumption.ingredientName);
 
   const updateField = (field: keyof CloseValues, value: string) => {
     setValues((prev) => ({ ...prev, [field]: value }));
@@ -145,9 +162,14 @@ export default function CloseDialog({
 
   const handleReview = () => {
     setError(null);
+    if (preview.isLoading || preview.isError || blockedByZeroConsumption) return;
     const nextErrors = validateClose(values, revisionContext);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
+    if (hasDivergence && !confirmDivergence) {
+      setError('Confirme o consumo divergente do previsto para fechar o lote.');
+      return;
+    }
     setConfirmOpen(true);
   };
 
@@ -156,7 +178,7 @@ export default function CloseDialog({
     try {
       await close.mutateAsync({
         id: order.id,
-        ...buildCloseInput(values),
+        ...buildCloseInput(values, confirmDivergence),
       });
       setConfirmOpen(false);
       onOpenChange(false);
@@ -176,6 +198,93 @@ export default function CloseDialog({
               Informe o resultado do lote {order.code}.
             </DialogDescription>
           </DialogHeader>
+
+          {preview.isLoading ? (
+            <p className="text-sm text-muted-foreground">
+              Carregando consumo...
+            </p>
+          ) : preview.isError ? (
+            <div className="space-y-2">
+              <p role="alert" className="text-sm text-destructive">
+                {extractApiError(preview.error)}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9"
+                onClick={() => preview.refetch?.()}
+              >
+                Tentar novamente
+              </Button>
+            </div>
+          ) : null}
+
+          {blockedByZeroConsumption ? (
+            <p role="alert" className="text-sm font-medium text-destructive">
+              Nenhum consumo registrado. Registre o consumo dos insumos ou
+              cancele o lote.
+            </p>
+          ) : null}
+
+          {preview.data ? (
+            <div className="space-y-1 rounded-lg border p-3 text-sm">
+              <p>
+                Consumo registrado: {order.consumptions.length}{' '}
+                {order.consumptions.length === 1 ? 'item' : 'itens'}
+              </p>
+              <p>
+                Custo atual dos consumos e custos do lote:{' '}
+                {formatBRL(order.summary.costTotal)}
+              </p>
+              <p className="text-muted-foreground">
+                O custo por kg/porção final é calculado ao fechar.
+              </p>
+            </div>
+          ) : null}
+
+          {!order.summary.costComplete ? (
+            <p role="status" className="text-sm text-amber-600">
+              Custo incompleto: insumos sem preço
+              {missingPriceNames.length > 0
+                ? `: ${missingPriceNames.join(', ')}`
+                : '.'}
+            </p>
+          ) : null}
+
+          {hasDivergence ? (
+            <div className="space-y-2 rounded-lg border p-3">
+              <p className="text-sm font-medium">
+                Consumo divergente do previsto
+              </p>
+              <ul className="space-y-1 text-sm">
+                {divergentItems.map((item) => (
+                  <li key={item.ingredientId}>
+                    {`${item.ingredientName}: previsto ${formatQuantity(
+                      item.plannedQuantity,
+                      item.unit,
+                    )}, registrado ${formatQuantity(
+                      item.recordedQuantity,
+                      item.unit,
+                    )}`}
+                  </li>
+                ))}
+              </ul>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={confirmDivergence}
+                  onChange={(e) => {
+                    setConfirmDivergence(e.target.checked);
+                    if (error) setError(null);
+                  }}
+                />
+                <span>
+                  Confirmo fechar com consumo divergente do previsto
+                </span>
+              </label>
+            </div>
+          ) : null}
 
           {errors.general ? (
             <p role="alert" className="text-sm text-destructive">
@@ -263,7 +372,12 @@ export default function CloseDialog({
           <DialogFooter>
             <Button
               className="h-11"
-              disabled={close.isPending}
+              disabled={
+                close.isPending ||
+                preview.isLoading ||
+                preview.isError ||
+                blockedByZeroConsumption
+              }
               onClick={handleReview}
             >
               Fechar lote
