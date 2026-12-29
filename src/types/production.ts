@@ -1,6 +1,8 @@
 import type {
+  CostAllocationMethod,
   LeftoverPolicy,
   RevisionStatus,
+  SheetOutput,
   SheetTotals,
   Unit,
   YieldMode,
@@ -69,6 +71,7 @@ export interface ProductionOrderRevision {
   portionUnit: Unit;
   plannedPortions: number | null;
   leftoverPolicy: LeftoverPolicy;
+  allocationMethod?: CostAllocationMethod;
   approvedAt: string | null;
 }
 
@@ -101,12 +104,65 @@ export interface ConsumptionPreviewItem {
   divergent: boolean;
 }
 
+export interface ConsumptionPreviewOutput {
+  sheetOutputId: string;
+  itemId: string;
+  itemName: string;
+  unit: Unit;
+  plannedQuantity: number;
+  isPrimary: boolean;
+  isByproduct: boolean;
+  estimatedCost: number;
+  estimatedUnitCost: number;
+}
+
 export interface ConsumptionPreview {
   status: ProductionStatus;
   items: ConsumptionPreviewItem[];
+  outputs?: ConsumptionPreviewOutput[];
   hasConsumption: boolean;
   hasDivergence: boolean;
   hasInsufficientStock: boolean;
+}
+
+/** Saída planejada/real do lote (snapshot da revisão). */
+export interface ProductionOutputDetail {
+  id: string;
+  sheetOutputId: string | null;
+  itemId: string;
+  itemName: string;
+  itemUnit: Unit;
+  sortOrder: number;
+  isPrimary: boolean;
+  isByproduct: boolean;
+  unit: Unit;
+  plannedQuantity: number;
+  goodQuantity: number | null;
+  abnormalQuantity: number;
+  wasteQuantity: number;
+  specificUnitCost: number;
+  allocationValue: number | null;
+  allocatedCost: number | null;
+  abnormalLossCost: number;
+  wasteCost: number;
+  unitCost: number | null;
+  stockLotId: string | null;
+}
+
+export type ProductionLossKind = 'ABNORMAL_LOSS' | 'WASTE';
+
+export interface ProductionLossDetail {
+  id: string;
+  productionOutputId: string | null;
+  itemId: string | null;
+  itemName: string | null;
+  kind: ProductionLossKind;
+  quantity: number;
+  unit: Unit;
+  costValue: number;
+  reason: string;
+  createdBy: string;
+  createdAt: string;
 }
 
 export interface ProductionControlDetail {
@@ -170,6 +226,12 @@ export interface ProductionOrderDetail {
   revision: ProductionOrderRevision;
   consumptions: ProductionConsumptionDetail[];
   controls: ProductionControlDetail[];
+  outputs?: ProductionOutputDetail[];
+  losses?: ProductionLossDetail[];
+  wipCost?: number;
+  isWip?: boolean;
+  abnormalLossCost?: number;
+  businessDate?: string | null;
   deviations?: ProductionOrderDeviation[];
   summary: LotSummary;
 }
@@ -187,7 +249,9 @@ export interface ApprovedRevisionOption {
   portionUnit: Unit;
   plannedPortions: number | null;
   leftoverPolicy: LeftoverPolicy;
+  allocationMethod?: CostAllocationMethod;
   approvedAt: string | null;
+  outputs?: SheetOutput[];
 }
 
 /** Entrada da prévia de necessidade de compra (`POST /technical-sheets/calculate`). */
@@ -288,6 +352,22 @@ export interface ControlInput {
   notes?: string;
 }
 
+export interface CloseProductionOutputInput {
+  sheetOutputId: string;
+  goodQuantity: number;
+  abnormalLossQuantity?: number;
+  wasteQuantity?: number;
+  notes?: string;
+}
+
+export interface ProductionLossEntryInput {
+  sheetOutputId?: string;
+  itemId?: string;
+  quantity: number;
+  unit?: Unit;
+  reason: string;
+}
+
 /** Payload de fechamento (`POST /production/orders/:id/close`). */
 export interface CloseProductionOrderInput {
   actualWeight?: number;
@@ -298,6 +378,9 @@ export interface CloseProductionOrderInput {
   otherCosts?: number;
   notes?: string;
   confirmDivergence?: boolean;
+  outputs?: CloseProductionOutputInput[];
+  abnormalLosses?: ProductionLossEntryInput[];
+  wastes?: ProductionLossEntryInput[];
 }
 
 /** Payload de correção auditada (`POST /production/orders/:id/correct`). */
@@ -334,7 +417,27 @@ export interface ControlValues {
   notes: string;
 }
 
-/** Estado do formulário de fechamento (valores ainda como strings). */
+/** Estado dos campos de uma saída no fechamento/correção (strings). */
+export interface OutputQuantityValues {
+  goodQuantity: string;
+  abnormalLossQuantity: string;
+  wasteQuantity: string;
+  notes: string;
+}
+
+/** Valores por saída indexados pela chave `sheetOutputId ?? id`. */
+export type OutputValues = Record<string, OutputQuantityValues>;
+
+/** Estado do formulário de fechamento por saídas (strings). */
+export interface CloseLotValues {
+  outputs: OutputValues;
+  leftoverDestination: string;
+  packagingCost: string;
+  otherCosts: string;
+  notes: string;
+}
+
+/** Estado do formulário de fechamento legado (valores ainda como strings). */
 export interface CloseValues {
   actualWeight: string;
   actualPortions: string;

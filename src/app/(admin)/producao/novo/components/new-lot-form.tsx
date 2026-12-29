@@ -10,7 +10,7 @@ import {
 } from '@/hooks/use-production';
 import { buildCreateInput, suggestedLotCode, validateNewLot } from '@/lib/production';
 import { extractApiError } from '@/lib/api-error';
-import { formatQuantity, parseDecimal } from '@/lib/number';
+import { formatBRL, formatQuantity, parseDecimal } from '@/lib/number';
 import {
   TotalsSummary,
   yieldModeLabel,
@@ -90,7 +90,17 @@ export default function NewLotForm() {
   );
   const [previewError, setPreviewError] = useState<string | null>(null);
 
-  const revision = revisions.find((r) => r.id === values.sheetRevisionId) ?? null;
+  const eligibleRevisions = revisions.filter(
+    (r) => (r.outputs?.length ?? 0) > 0,
+  );
+  const hasRevisionsWithoutOutputs = revisions.some(
+    (r) => (r.outputs?.length ?? 0) === 0,
+  );
+  const revision =
+    eligibleRevisions.find((r) => r.id === values.sheetRevisionId) ?? null;
+  const plannedOutputs = [...(revision?.outputs ?? [])].sort(
+    (a, b) => a.sortOrder - b.sortOrder,
+  );
 
   const update = (field: keyof NewLotValues, value: string) => {
     setValues((prev) => ({ ...prev, [field]: value }));
@@ -179,7 +189,7 @@ export default function NewLotForm() {
     }
   };
 
-  const revisionItems = revisions.map((r) => ({
+  const revisionItems = eligibleRevisions.map((r) => ({
     label: `${r.sheet.code} · ${r.sheet.name} — rev. ${r.revisionNumber}`,
     value: r.id,
   }));
@@ -213,7 +223,7 @@ export default function NewLotForm() {
             <SelectValue placeholder="Selecione a revisão" />
           </SelectTrigger>
           <SelectContent>
-            {revisions.map((r) => (
+            {eligibleRevisions.map((r) => (
               <SelectItem key={r.id} value={r.id}>
                 {r.sheet.code} · {r.sheet.name} — rev. {r.revisionNumber}
               </SelectItem>
@@ -222,6 +232,18 @@ export default function NewLotForm() {
         </Select>
         {errors.sheetRevisionId ? (
           <p className="text-sm text-red-500">{errors.sheetRevisionId}</p>
+        ) : null}
+        {eligibleRevisions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Nenhuma revisão aprovada com SKU de saída. Cadastre uma saída na
+            ficha técnica e aprove a revisão para abrir um lote.
+          </p>
+        ) : null}
+        {hasRevisionsWithoutOutputs ? (
+          <p className="text-xs text-muted-foreground">
+            Revisões sem SKU de saída não abrem lote e ficam disponíveis apenas
+            para simulação.
+          </p>
         ) : null}
       </div>
 
@@ -243,6 +265,45 @@ export default function NewLotForm() {
             Porções planejadas (snapshot):{' '}
             {revision.plannedPortions ?? '—'}
           </p>
+        </div>
+      ) : null}
+
+      {revision ? (
+        <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
+          <h2 className="font-medium">Saídas planejadas</h2>
+          <ul className="space-y-2">
+            {plannedOutputs.map((output) => (
+              <li
+                key={output.id}
+                className="flex flex-wrap items-center justify-between gap-2"
+              >
+                <span className="font-medium">
+                  {output.item?.name ?? output.itemId}
+                </span>
+                <span className="flex flex-wrap items-center gap-2">
+                  {output.isPrimary ? (
+                    <span className="text-xs text-muted-foreground">
+                      Principal
+                    </span>
+                  ) : null}
+                  {output.isByproduct ? (
+                    <span className="text-xs text-muted-foreground">
+                      Subproduto
+                    </span>
+                  ) : null}
+                  <span>
+                    {formatQuantity(output.plannedQuantity, output.unit)}
+                  </span>
+                  {output.specificUnitCost > 0 ? (
+                    <span className="text-xs text-muted-foreground">
+                      Custo específico:{' '}
+                      {formatBRL(output.specificUnitCost)}
+                    </span>
+                  ) : null}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 
@@ -308,6 +369,36 @@ export default function NewLotForm() {
         <div className="space-y-3">
           <h2 className="font-medium">Prévia da meta</h2>
           <TotalsSummary totals={previewResult} />
+          {previewResult.outputs && previewResult.outputs.length > 0 ? (
+            <div className="space-y-2">
+              <h2 className="font-medium">Saídas previstas</h2>
+              <p className="text-sm text-muted-foreground">
+                Custo estimado da meta: {formatBRL(previewResult.costTotal)}
+              </p>
+              <ul className="space-y-1 text-sm">
+                {previewResult.outputs.map((output) => {
+                  const reference = revision?.outputs?.find(
+                    (item) =>
+                      item.id === output.sheetOutputId ||
+                      item.itemId === output.itemId,
+                  );
+                  return (
+                    <li
+                      key={output.sheetOutputId}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <span>
+                        {reference?.item?.name ?? output.itemId}
+                      </span>
+                      <span>
+                        {formatQuantity(output.plannedQuantity, output.unit)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
           <h2 className="font-medium">Consumo previsto</h2>
           {previewResult.missingPrices.length > 0 ? (
             <p className="text-sm text-amber-600">
@@ -361,7 +452,11 @@ export default function NewLotForm() {
         </p>
       ) : null}
 
-      <Button type="submit" className="h-11 w-full" disabled={create.isPending}>
+      <Button
+        type="submit"
+        className="h-11 w-full"
+        disabled={create.isPending || eligibleRevisions.length === 0}
+      >
         Criar lote
       </Button>
     </form>

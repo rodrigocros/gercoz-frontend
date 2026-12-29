@@ -24,12 +24,21 @@ import type { ProductionRole } from '@/types/production';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import PlanningDialog from './components/planning-dialog';
 import ConsumptionSection from './components/consumption-section';
 import ControlsSection from './components/controls-section';
 import DeviationsSection from './components/deviations-section';
 import StartDialog from './components/start-dialog';
 import CloseDialog from './components/close-dialog';
+import CloseLotDialog from './components/close-lot-dialog';
 import CorrectDialog from './components/correct-dialog';
 
 function SummaryItem({
@@ -96,6 +105,13 @@ export default function ProducaoDetalhePage() {
     order.status,
     user?.role as ProductionRole,
   );
+  const isWip = order.isWip === true || order.status === 'IN_PROGRESS';
+  const outputs = order.outputs ?? [];
+  const losses = order.losses ?? [];
+  const abnormalLosses = losses.filter(
+    (loss) => loss.kind === 'ABNORMAL_LOSS',
+  );
+  const wasteLosses = losses.filter((loss) => loss.kind === 'WASTE');
 
   const handleCancel = async () => {
     setCancelError(null);
@@ -132,6 +148,7 @@ export default function ProducaoDetalhePage() {
           <Badge variant={productionStatusVariant(order.status)}>
             {productionStatusLabel(order.status)}
           </Badge>
+          {isWip ? <Badge variant="outline">WIP</Badge> : null}
         </div>
         <p className="text-lg">
           {order.sheet.code} — rev. {order.revision.revisionNumber}
@@ -214,7 +231,11 @@ export default function ProducaoDetalhePage() {
               ? ` Sem preço: ${order.summary.missingPrices.join(', ')}`
               : ''}
           </p>
-        ) : null}
+        ) : (
+          <p role="status" className="mb-3 text-sm text-emerald-700">
+            Custo completo.
+          </p>
+        )}
 
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           <SummaryItem
@@ -285,6 +306,12 @@ export default function ProducaoDetalhePage() {
             label="Custo total"
             value={formatBRL(order.summary.costTotal)}
           />
+          {isWip ? (
+            <SummaryItem
+              label="Custo WIP"
+              value={formatBRL(order.wipCost ?? 0)}
+            />
+          ) : null}
           <SummaryItem
             label="Custo/kg útil"
             value={formatBRL(order.summary.costPerKgUseful)}
@@ -301,6 +328,92 @@ export default function ProducaoDetalhePage() {
           ) : null}
         </div>
       </section>
+
+      {outputs.length > 0 ? (
+        <section className="mt-8">
+          <h2 className="mb-3 text-lg font-semibold">Saídas planejadas</h2>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Saída</TableHead>
+                <TableHead>Planejado</TableHead>
+                <TableHead>Boa</TableHead>
+                <TableHead>Perda anormal</TableHead>
+                <TableHead>Descarte</TableHead>
+                <TableHead>Custo alocado</TableHead>
+                <TableHead>Custo unitário</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {outputs.map((output) => (
+                <TableRow key={output.id}>
+                  <TableCell>
+                    <div className="font-medium">{output.itemName}</div>
+                    <div className="flex flex-wrap gap-1 text-xs text-muted-foreground">
+                      {output.isPrimary ? <span>Principal</span> : null}
+                      {output.isByproduct ? <span>Subproduto</span> : null}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {formatQuantity(output.plannedQuantity, output.unit)}
+                  </TableCell>
+                  <TableCell>
+                    {formatQuantity(output.goodQuantity, output.unit)}
+                  </TableCell>
+                  <TableCell>
+                    {formatQuantity(output.abnormalQuantity, output.unit)}
+                  </TableCell>
+                  <TableCell>
+                    {formatQuantity(output.wasteQuantity, output.unit)}
+                  </TableCell>
+                  <TableCell>{formatBRL(output.allocatedCost)}</TableCell>
+                  <TableCell>{formatBRL(output.unitCost)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+      ) : null}
+
+      {losses.length > 0 ? (
+        <section className="mt-8">
+          <h2 className="mb-3 text-lg font-semibold">Perdas e descartes</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {abnormalLosses.length > 0 ? (
+              <div className="rounded-lg border p-3">
+                <h3 className="mb-2 text-sm font-semibold">Perda anormal</h3>
+                <ul className="space-y-2 text-sm">
+                  {abnormalLosses.map((loss) => (
+                    <li key={loss.id}>
+                      <span className="font-medium">
+                        {loss.itemName ?? 'Saída'}
+                      </span>
+                      : {formatQuantity(loss.quantity, loss.unit)} ·{' '}
+                      {formatBRL(loss.costValue)} · {loss.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {wasteLosses.length > 0 ? (
+              <div className="rounded-lg border p-3">
+                <h3 className="mb-2 text-sm font-semibold">Descarte</h3>
+                <ul className="space-y-2 text-sm">
+                  {wasteLosses.map((loss) => (
+                    <li key={loss.id}>
+                      <span className="font-medium">
+                        {loss.itemName ?? 'Saída'}
+                      </span>
+                      : {formatQuantity(loss.quantity, loss.unit)} ·{' '}
+                      {formatBRL(loss.costValue)} · {loss.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       <div className="mt-8 space-y-8">
         <ConsumptionSection order={order} onConflict={() => refetch()} />
@@ -337,12 +450,21 @@ export default function ProducaoDetalhePage() {
         onConflict={() => refetch()}
       />
 
-      <CloseDialog
-        order={order}
-        open={closeOpen}
-        onOpenChange={setCloseOpen}
-        onConflict={() => refetch()}
-      />
+      {outputs.length > 0 ? (
+        <CloseLotDialog
+          order={order}
+          open={closeOpen}
+          onOpenChange={setCloseOpen}
+          onConflict={() => refetch()}
+        />
+      ) : (
+        <CloseDialog
+          order={order}
+          open={closeOpen}
+          onOpenChange={setCloseOpen}
+          onConflict={() => refetch()}
+        />
+      )}
 
       <CorrectDialog
         order={order}

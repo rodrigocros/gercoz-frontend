@@ -175,9 +175,14 @@ export default function ProducaoPage() {
                   </TableCell>
                   <TableCell>{order.sheet.code}</TableCell>
                   <TableCell>
-                    <Badge variant={productionStatusVariant(order.status)}>
-                      {productionStatusLabel(order.status)}
-                    </Badge>
+                    <span className="flex flex-wrap items-center gap-1">
+                      <Badge variant={productionStatusVariant(order.status)}>
+                        {productionStatusLabel(order.status)}
+                      </Badge>
+                      {order.status === 'IN_PROGRESS' ? (
+                        <Badge variant="outline">WIP</Badge>
+                      ) : null}
+                    </span>
                   </TableCell>
                   <TableCell>
                     <div>

@@ -119,3 +119,92 @@ describe('CorrectDialog', () => {
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });
+
+describe('CorrectDialog — saídas', () => {
+  const closedWithOutputs: ProductionOrderDetail = {
+    ...order,
+    outputs: [
+      {
+        id: 'po-1',
+        sheetOutputId: 'so-1',
+        itemId: 'item-1',
+        itemName: 'Arroz cozido',
+        itemUnit: 'KG',
+        sortOrder: 0,
+        isPrimary: true,
+        isByproduct: false,
+        unit: 'KG',
+        plannedQuantity: 8,
+        goodQuantity: 7.5,
+        abnormalQuantity: 0.5,
+        wasteQuantity: 1,
+        specificUnitCost: 0,
+        allocationValue: null,
+        allocatedCost: 32,
+        abnormalLossCost: 2,
+        wasteCost: 4,
+        unitCost: 4,
+        stockLotId: 'lot-1',
+      },
+    ],
+  };
+
+  it('pré-preenche saídas e envia outputs[] sem peso/porções legados', async () => {
+    mockCorrect.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(
+      <CorrectDialog
+        order={closedWithOutputs}
+        open
+        onOpenChange={jest.fn()}
+      />,
+    );
+    const good = screen.getByLabelText(
+      'Quantidade boa (kg) — Arroz cozido',
+    );
+    expect(good).toHaveValue('7,5');
+    expect(
+      screen.getByLabelText('Perda anormal (kg) — Arroz cozido'),
+    ).toHaveValue('0,5');
+    expect(screen.getByLabelText('Descarte (kg) — Arroz cozido')).toHaveValue(
+      '1',
+    );
+    await user.clear(good);
+    await user.type(good, '8');
+    await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(mockCorrect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'o1',
+        version: 4,
+        outputs: [
+          {
+            sheetOutputId: 'so-1',
+            goodQuantity: 8,
+            abnormalLossQuantity: 0.5,
+            wasteQuantity: 1,
+          },
+        ],
+      }),
+    );
+    expect(mockCorrect.mock.calls[0][0]).not.toHaveProperty('actualWeight');
+  });
+
+  it('bloqueia perda total sem quantidade boa', async () => {
+    const user = userEvent.setup();
+    render(
+      <CorrectDialog
+        order={closedWithOutputs}
+        open
+        onOpenChange={jest.fn()}
+      />,
+    );
+    await user.clear(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+    );
+    await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Informe ao menos uma quantidade boa produzida; se houve perda total, cancele o lote e registre a perda.',
+    );
+    expect(mockCorrect).not.toHaveBeenCalled();
+  });
+});

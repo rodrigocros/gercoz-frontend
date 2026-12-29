@@ -4,8 +4,13 @@ import { useEffect, useState } from 'react';
 import { useCorrectProductionOrder } from '@/hooks/use-production';
 import {
   buildCorrectInput,
+  buildCorrectWithOutputsInput,
   calculatedLeftover,
+  initialOutputValuesForOrder,
+  outputKey,
   validateCorrect,
+  validateCorrectWithOutputs,
+  type OutputFieldErrors,
 } from '@/lib/production';
 import { formatQuantity, parseDecimal } from '@/lib/number';
 import { extractApiError, isConflictError } from '@/lib/api-error';
@@ -20,7 +25,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { CorrectValues, ProductionOrderDetail } from '@/types/production';
+import type { Unit } from '@/types/technical-sheet';
+import type {
+  CorrectValues,
+  OutputQuantityValues,
+  OutputValues,
+  ProductionOrderDetail,
+} from '@/types/production';
 
 interface CorrectDialogProps {
   order: ProductionOrderDetail;
@@ -29,7 +40,24 @@ interface CorrectDialogProps {
   onConflict?: () => void;
 }
 
-type CorrectErrors = ReturnType<typeof validateCorrect>;
+type CorrectErrors = Partial<ReturnType<typeof validateCorrect>> & {
+  outputs?: Record<string, OutputFieldErrors>;
+};
+
+const UNIT_LABELS: Record<Unit, string> = {
+  G: 'g',
+  KG: 'kg',
+  ML: 'ml',
+  L: 'l',
+  UN: 'un',
+};
+
+const emptyOutputValues = (): OutputQuantityValues => ({
+  goodQuantity: '',
+  abnormalLossQuantity: '',
+  wasteQuantity: '',
+  notes: '',
+});
 
 const formatDecimalInput = (value: number | null): string =>
   value === null ? '' : String(value).replace('.', ',');
@@ -92,8 +120,13 @@ export default function CorrectDialog({
   onConflict,
 }: CorrectDialogProps) {
   const correct = useCorrectProductionOrder();
+  const outputs = order.outputs ?? [];
+  const hasOutputs = outputs.length > 0;
   const [values, setValues] = useState<CorrectValues>(() =>
     initialValues(order),
+  );
+  const [outputValues, setOutputValues] = useState<OutputValues>(() =>
+    initialOutputValuesForOrder(order),
   );
   const [errors, setErrors] = useState<CorrectErrors>({});
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +134,7 @@ export default function CorrectDialog({
   useEffect(() => {
     if (open) {
       setValues(initialValues(order));
+      setOutputValues(initialOutputValuesForOrder(order));
       setErrors({});
       setError(null);
     }
@@ -109,6 +143,21 @@ export default function CorrectDialog({
 
   const updateField = (field: keyof CorrectValues, value: string) => {
     setValues((prev) => ({ ...prev, [field]: value }));
+    if (error) setError(null);
+  };
+
+  const updateOutputField = (
+    key: string,
+    field: keyof OutputQuantityValues,
+    value: string,
+  ) => {
+    setOutputValues((prev) => ({
+      ...prev,
+      [key]: {
+        ...(prev[key] ?? emptyOutputValues()),
+        [field]: value,
+      },
+    }));
     if (error) setError(null);
   };
 
@@ -154,6 +203,38 @@ export default function CorrectDialog({
 
   const handleSave = async () => {
     setError(null);
+    if (hasOutputs) {
+      const nextErrors = validateCorrectWithOutputs(
+        values,
+        outputValues,
+        outputs,
+      );
+      setErrors(nextErrors);
+      const hasErrors =
+        Boolean(nextErrors.general) ||
+        Boolean(nextErrors.packagingCost) ||
+        Boolean(nextErrors.otherCosts) ||
+        Boolean(nextErrors.batches) ||
+        Object.keys(nextErrors.outputs).length > 0;
+      if (hasErrors) return;
+      try {
+        const input = buildCorrectWithOutputsInput(
+          order,
+          values,
+          outputValues,
+        );
+        await correct.mutateAsync({
+          id: order.id,
+          ...input,
+        });
+        onOpenChange(false);
+      } catch (err) {
+        setError(extractApiError(err));
+        if (isConflictError(err)) onConflict?.();
+      }
+      return;
+    }
+
     const nextErrors = validateCorrect(
       values,
       weightOrPortionsChanged ? revisionContext : undefined,
@@ -194,43 +275,108 @@ export default function CorrectDialog({
           </p>
         ) : null}
 
+        {hasOutputs ? (
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold">Saídas do lote</h3>
+            {outputs.map((output) => {
+              const key = outputKey(output);
+              const entry = outputValues[key] ?? emptyOutputValues();
+              const fieldErrors = errors.outputs?.[key] ?? {};
+              const unit = UNIT_LABELS[output.unit];
+              return (
+                <section
+                  key={output.id}
+                  aria-label={`Saída ${output.itemName}`}
+                  className="space-y-3 rounded-lg border p-3"
+                >
+                  <p className="text-sm font-medium">
+                    {output.itemName}
+                    {output.isPrimary ? ' · Principal' : ''}
+                    {output.isByproduct ? ' · Subproduto' : ''}
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <Field
+                      id={`correct-output-${key}-good`}
+                      label={`Quantidade boa (${unit}) — ${output.itemName}`}
+                      inputMode="decimal"
+                      value={entry.goodQuantity}
+                      onChange={(v) =>
+                        updateOutputField(key, 'goodQuantity', v)
+                      }
+                      error={fieldErrors.goodQuantity}
+                    />
+                    <Field
+                      id={`correct-output-${key}-abnormal`}
+                      label={`Perda anormal (${unit}) — ${output.itemName}`}
+                      inputMode="decimal"
+                      value={entry.abnormalLossQuantity}
+                      onChange={(v) =>
+                        updateOutputField(key, 'abnormalLossQuantity', v)
+                      }
+                      error={fieldErrors.abnormalLossQuantity}
+                    />
+                    <Field
+                      id={`correct-output-${key}-waste`}
+                      label={`Descarte (${unit}) — ${output.itemName}`}
+                      inputMode="decimal"
+                      value={entry.wasteQuantity}
+                      onChange={(v) => updateOutputField(key, 'wasteQuantity', v)}
+                      error={fieldErrors.wasteQuantity}
+                    />
+                  </div>
+                  <Field
+                    id={`correct-output-${key}-notes`}
+                    label={`Motivo/Observações — ${output.itemName}`}
+                    value={entry.notes}
+                    onChange={(v) => updateOutputField(key, 'notes', v)}
+                  />
+                </section>
+              );
+            })}
+          </div>
+        ) : null}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field
-            id="correct-weight"
-            label="Peso real"
-            inputMode="decimal"
-            value={values.actualWeight}
-            onChange={(v) => updateField('actualWeight', v)}
-            error={errors.actualWeight}
-          />
-          <Field
-            id="correct-portions"
-            label="Porções reais"
-            inputMode="numeric"
-            value={values.actualPortions}
-            onChange={(v) => updateField('actualPortions', v)}
-            error={errors.actualPortions}
-          />
-          <Field
-            id="correct-rejected"
-            label="Porções rejeitadas"
-            inputMode="numeric"
-            value={values.rejectedPortions}
-            onChange={(v) => updateField('rejectedPortions', v)}
-            error={errors.rejectedPortions}
-          />
-          <Field
-            id="correct-leftover"
-            label="Sobra calculada"
-            value={
-              leftoverPreview === null
-                ? ''
-                : formatQuantity(leftoverPreview, order.revision.yieldUnit)
-            }
-            onChange={() => undefined}
-            error={leftoverError ?? errors.leftover}
-            readOnly
-          />
+          {!hasOutputs ? (
+            <>
+              <Field
+                id="correct-weight"
+                label="Peso real"
+                inputMode="decimal"
+                value={values.actualWeight}
+                onChange={(v) => updateField('actualWeight', v)}
+                error={errors.actualWeight}
+              />
+              <Field
+                id="correct-portions"
+                label="Porções reais"
+                inputMode="numeric"
+                value={values.actualPortions}
+                onChange={(v) => updateField('actualPortions', v)}
+                error={errors.actualPortions}
+              />
+              <Field
+                id="correct-rejected"
+                label="Porções rejeitadas"
+                inputMode="numeric"
+                value={values.rejectedPortions}
+                onChange={(v) => updateField('rejectedPortions', v)}
+                error={errors.rejectedPortions}
+              />
+              <Field
+                id="correct-leftover"
+                label="Sobra calculada"
+                value={
+                  leftoverPreview === null
+                    ? ''
+                    : formatQuantity(leftoverPreview, order.revision.yieldUnit)
+                }
+                onChange={() => undefined}
+                error={leftoverError ?? errors.leftover}
+                readOnly
+              />
+            </>
+          ) : null}
           <Field
             id="correct-leftover-destination"
             label="Destino da sobra"

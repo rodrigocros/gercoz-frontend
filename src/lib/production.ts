@@ -6,7 +6,9 @@ import type {
   Unit,
 } from '@/types/technical-sheet';
 import type {
+  CloseLotValues,
   CloseProductionOrderInput,
+  CloseProductionOutputInput,
   CloseValues,
   ConsumptionInput,
   ConsumptionUpdateInput,
@@ -18,10 +20,13 @@ import type {
   CorrectValues,
   CreateProductionOrderInput,
   NewLotValues,
+  OutputQuantityValues,
+  OutputValues,
   PlanningValues,
   ProductionAction,
   ProductionControlDetail,
   ProductionOrderDetail,
+  ProductionOutputDetail,
   ProductionRole,
   ProductionStatus,
   UpdateProductionOrderInput,
@@ -632,6 +637,255 @@ export const applyPlanningCostPreview = (
     costAssignedToPortions,
     costPerPortion,
   };
+};
+
+export const PRODUCTION_NO_GOOD_MESSAGE =
+  'Informe ao menos uma quantidade boa produzida; se houve perda total, cancele o lote e registre a perda.';
+
+export const outputKey = (
+  output: Pick<ProductionOutputDetail, 'id' | 'sheetOutputId'>,
+): string => output.sheetOutputId ?? output.id;
+
+const formatOutputQuantityInput = (
+  value: number | null | undefined,
+): string => {
+  if (value === null || value === undefined || value === 0) return '';
+  return String(value).replace('.', ',');
+};
+
+const formatDecimalInputValue = (value: number | null): string =>
+  value === null ? '' : String(value).replace('.', ',');
+
+const initialOutputValues = (
+  outputs: ProductionOutputDetail[],
+): OutputValues => {
+  const values: OutputValues = {};
+  for (const output of outputs) {
+    values[outputKey(output)] = {
+      goodQuantity: formatOutputQuantityInput(output.goodQuantity),
+      abnormalLossQuantity: formatOutputQuantityInput(output.abnormalQuantity),
+      wasteQuantity: formatOutputQuantityInput(output.wasteQuantity),
+      notes: '',
+    };
+  }
+  return values;
+};
+
+export const initialCloseLotValues = (
+  order: ProductionOrderDetail,
+): CloseLotValues => ({
+  outputs: initialOutputValues(order.outputs ?? []),
+  leftoverDestination: order.leftoverDestination ?? '',
+  packagingCost: formatDecimalInputValue(order.packagingCost),
+  otherCosts: formatDecimalInputValue(order.otherCosts),
+  notes: order.notes ?? '',
+});
+
+export const initialOutputValuesForOrder = (
+  order: ProductionOrderDetail,
+): OutputValues => initialOutputValues(order.outputs ?? []);
+
+export type OutputFieldErrors = Partial<
+  Record<'goodQuantity' | 'abnormalLossQuantity' | 'wasteQuantity', string>
+>;
+
+export interface OutputValuesErrors {
+  general?: string;
+  outputs: Record<string, OutputFieldErrors>;
+}
+
+const parseOutputQuantity = (
+  raw: string,
+  label: string,
+  negativeMessage: string,
+): { value: number; error?: string } => {
+  const trimmed = raw.trim();
+  if (!trimmed) return { value: 0 };
+  const parsed = parseDecimal(trimmed);
+  if (parsed === undefined) {
+    return { value: 0, error: `${label} deve ser um número` };
+  }
+  if (parsed < 0) {
+    return { value: 0, error: negativeMessage };
+  }
+  return { value: parsed };
+};
+
+export const validateOutputValues = (
+  outputs: ProductionOutputDetail[],
+  values: OutputValues,
+): OutputValuesErrors => {
+  const fields: Record<string, OutputFieldErrors> = {};
+  let totalGood = 0;
+  let hasFieldError = false;
+
+  for (const output of outputs) {
+    const key = outputKey(output);
+    const entry = values[key] ?? {
+      goodQuantity: '',
+      abnormalLossQuantity: '',
+      wasteQuantity: '',
+      notes: '',
+    };
+    const errors: OutputFieldErrors = {};
+    const good = parseOutputQuantity(
+      entry.goodQuantity,
+      'Quantidade boa',
+      'Quantidade boa não pode ser negativa',
+    );
+    if (good.error) errors.goodQuantity = good.error;
+    else totalGood += good.value;
+
+    const abnormal = parseOutputQuantity(
+      entry.abnormalLossQuantity,
+      'Perda anormal',
+      'Perda anormal não pode ser negativa',
+    );
+    if (abnormal.error) errors.abnormalLossQuantity = abnormal.error;
+
+    const waste = parseOutputQuantity(
+      entry.wasteQuantity,
+      'Descarte',
+      'Descarte não pode ser negativo',
+    );
+    if (waste.error) errors.wasteQuantity = waste.error;
+
+    if (Object.keys(errors).length > 0) {
+      hasFieldError = true;
+      fields[key] = errors;
+    }
+  }
+
+  if (!hasFieldError && !(totalGood > 0)) {
+    return { general: PRODUCTION_NO_GOOD_MESSAGE, outputs: fields };
+  }
+  return { outputs: fields };
+};
+
+export interface CloseLotErrors extends OutputValuesErrors {
+  packagingCost?: string;
+  otherCosts?: string;
+}
+
+const validateCostFields = (
+  values: { packagingCost: string; otherCosts: string },
+): Pick<CloseLotErrors, 'packagingCost' | 'otherCosts'> => {
+  const errors: Pick<CloseLotErrors, 'packagingCost' | 'otherCosts'> = {};
+  const packaging = parseDecimal(values.packagingCost);
+  if (
+    values.packagingCost.trim() &&
+    (packaging === undefined || packaging < 0)
+  ) {
+    errors.packagingCost = 'Valor deve ser maior ou igual a zero';
+  }
+  const other = parseDecimal(values.otherCosts);
+  if (values.otherCosts.trim() && (other === undefined || other < 0)) {
+    errors.otherCosts = 'Valor deve ser maior ou igual a zero';
+  }
+  return errors;
+};
+
+export const validateCloseLot = (
+  values: CloseLotValues,
+  outputs: ProductionOutputDetail[],
+): CloseLotErrors => ({
+  ...validateOutputValues(outputs, values.outputs),
+  ...validateCostFields(values),
+});
+
+export const buildOutputsPayload = (
+  outputs: ProductionOutputDetail[],
+  values: OutputValues,
+): CloseProductionOutputInput[] =>
+  outputs.map((output) => {
+    const key = outputKey(output);
+    const entry: OutputQuantityValues = values[key] ?? {
+      goodQuantity: '',
+      abnormalLossQuantity: '',
+      wasteQuantity: '',
+      notes: '',
+    };
+    const payload: CloseProductionOutputInput = {
+      sheetOutputId: key,
+      goodQuantity: parseDecimal(entry.goodQuantity) ?? 0,
+    };
+    const abnormal = parseDecimal(entry.abnormalLossQuantity) ?? 0;
+    const waste = parseDecimal(entry.wasteQuantity) ?? 0;
+    if (abnormal > 0) payload.abnormalLossQuantity = abnormal;
+    if (waste > 0) payload.wasteQuantity = waste;
+    if (entry.notes.trim()) payload.notes = entry.notes.trim();
+    return payload;
+  });
+
+export const buildCloseLotInput = (
+  values: CloseLotValues,
+  outputs: ProductionOutputDetail[],
+  confirmDivergence = false,
+): CloseProductionOrderInput => {
+  const input: CloseProductionOrderInput = {
+    outputs: buildOutputsPayload(outputs, values.outputs),
+  };
+  if (confirmDivergence) input.confirmDivergence = true;
+
+  if (values.leftoverDestination.trim()) {
+    input.leftoverDestination = values.leftoverDestination.trim();
+  }
+  const packaging = parseDecimal(values.packagingCost);
+  if (packaging !== undefined) input.packagingCost = packaging;
+  const other = parseDecimal(values.otherCosts);
+  if (other !== undefined) input.otherCosts = other;
+  if (values.notes.trim()) input.notes = values.notes.trim();
+  return input;
+};
+
+export const validateCorrectWithOutputs = (
+  values: CorrectValues,
+  outputValues: OutputValues,
+  outputs: ProductionOutputDetail[],
+): CloseLotErrors & { batches?: string } => {
+  const errors: CloseLotErrors & { batches?: string } = {
+    ...validateOutputValues(outputs, outputValues),
+    ...validateCostFields(values),
+  };
+  const batches = parseInteger(values.batches);
+  if (values.batches.trim() && (batches === undefined || batches <= 0)) {
+    errors.batches = 'Bateladas devem ser um inteiro maior que zero';
+  }
+  return errors;
+};
+
+export const buildCorrectWithOutputsInput = (
+  order: Pick<ProductionOrderDetail, 'version' | 'outputs'>,
+  values: CorrectValues,
+  outputValues: OutputValues,
+): CorrectProductionOrderInput => {
+  const outputs = order.outputs ?? [];
+  const input: CorrectProductionOrderInput = {
+    version: order.version,
+    outputs: buildOutputsPayload(outputs, outputValues),
+  };
+
+  if (values.packagingCost.trim()) {
+    const packaging = parseDecimal(values.packagingCost);
+    if (packaging !== undefined) input.packagingCost = packaging;
+  }
+  if (values.otherCosts.trim()) {
+    const other = parseDecimal(values.otherCosts);
+    if (other !== undefined) input.otherCosts = other;
+  }
+  if (values.notes.trim()) input.notes = values.notes.trim();
+  if (values.leftoverDestination.trim()) {
+    input.leftoverDestination = values.leftoverDestination.trim();
+  }
+  if (values.equipment.trim()) input.equipment = values.equipment.trim();
+  if (values.program.trim()) input.program = values.program.trim();
+  if (values.gn.trim()) input.gn = values.gn.trim();
+  const batches = parseInteger(values.batches);
+  if (batches !== undefined) input.batches = batches;
+  if (values.shift.trim()) input.shift = values.shift.trim();
+  if (values.team.trim()) input.team = values.team.trim();
+
+  return input;
 };
 
 export const validateCorrect = (

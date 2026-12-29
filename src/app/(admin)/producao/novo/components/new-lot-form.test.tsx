@@ -33,6 +33,42 @@ const revisions = [
     plannedPortions: 24,
     leftoverPolicy: 'ALL_TO_PORTIONS',
     approvedAt: '2026-12-12T00:00:00.000Z',
+    outputs: [
+      {
+        id: 'so-1',
+        itemId: 'item-1',
+        itemName: 'Peito de frango desfiado',
+        unit: 'KG',
+        plannedQuantity: 3.6,
+        isPrimary: true,
+        isByproduct: false,
+        specificUnitCost: 0,
+        allocationValue: null,
+        sortOrder: 0,
+        item: {
+          id: 'item-1',
+          name: 'Peito de frango desfiado',
+          unit: 'KG',
+          canProduce: true,
+          canSell: true,
+          salePrice: 30,
+        },
+      },
+    ],
+  },
+  {
+    id: 'rev-2',
+    revisionNumber: 1,
+    sheetId: 'sheet-2',
+    sheet: { id: 'sheet-2', code: 'SIM-001', name: 'Ficha simulação' },
+    yieldWeight: 1,
+    yieldUnit: 'KG',
+    standardPortion: null,
+    portionUnit: 'G',
+    plannedPortions: null,
+    leftoverPolicy: 'ALL_TO_PORTIONS',
+    approvedAt: '2026-12-12T00:00:00.000Z',
+    outputs: [],
   },
 ];
 
@@ -128,5 +164,91 @@ describe('NewLotForm', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Revisão não aprovada',
     );
+  });
+
+  it('não lista revisão aprovada sem SKU de saída', async () => {
+    const user = userEvent.setup();
+    render(<NewLotForm />);
+    await user.click(screen.getByRole('combobox', { name: 'Revisão aprovada' }));
+    expect(
+      await screen.findByRole('option', {
+        name: 'PROT-001 · Peito de frango — rev. 1',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {
+        name: 'SIM-001 · Ficha simulação — rev. 1',
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Revisões sem SKU de saída não abrem lote/),
+    ).toBeInTheDocument();
+  });
+
+  it('mostra estado vazio quando nenhuma revisão tem saída', () => {
+    (useApprovedRevisions as jest.Mock).mockReturnValue({
+      data: [revisions[1]],
+    });
+    render(<NewLotForm />);
+    expect(
+      screen.getByText(/Nenhuma revisão aprovada com SKU de saída/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Criar lote' })).toBeDisabled();
+  });
+
+  it('exibe as saídas planejadas e o custo estimado da revisão', async () => {
+    mockPreview.mockResolvedValue({
+      targetUseful: 4.5,
+      usefulWeight: 4.5,
+      scale: 1.25,
+      yieldMode: 'FORMULATION',
+      yieldWeight: 3.6,
+      yieldUnit: 'KG',
+      standardPortion: 150,
+      portionUnit: 'G',
+      plannedPortions: 30,
+      leftover: 0,
+      leftoverValue: 0,
+      costTotal: 45,
+      costComplete: true,
+      costPerKgUseful: 10,
+      costAssignedToPortions: 45,
+      costPerPortion: 1.5,
+      packagingCost: 0,
+      otherCosts: 0,
+      purchaseNeeds: [],
+      missingPrices: [],
+      items: [],
+      outputs: [
+        {
+          sheetOutputId: 'so-1',
+          itemId: 'item-1',
+          plannedQuantity: 4.5,
+          unit: 'KG',
+          isPrimary: true,
+          isByproduct: false,
+          specificUnitCost: 0,
+          allocationValue: null,
+          sortOrder: 0,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<NewLotForm />);
+    await selectRevision(user);
+    expect(
+      screen.getByRole('heading', { name: 'Saídas planejadas' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Peito de frango desfiado')).toBeInTheDocument();
+    expect(screen.getByText('3,6 kg')).toBeInTheDocument();
+    expect(screen.getByText('Principal')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Porções'), '30');
+    const previewButton = screen.getByRole('button', {
+      name: 'Calcular consumo previsto',
+    });
+    await user.click(previewButton);
+    expect((await screen.findAllByText('4,5 kg')).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/R\$ 45,00/).length).toBeGreaterThanOrEqual(1);
   });
 });

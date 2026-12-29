@@ -40,6 +40,11 @@ jest.mock('./components/close-dialog', () => ({
   default: ({ open }: { open: boolean }) =>
     open ? <div role="dialog" aria-label="fechar" /> : null,
 }));
+jest.mock('./components/close-lot-dialog', () => ({
+  __esModule: true,
+  default: ({ open }: { open: boolean }) =>
+    open ? <div role="dialog" aria-label="fechar-lote" /> : null,
+}));
 jest.mock('./components/start-dialog', () => ({
   __esModule: true,
   default: ({ open }: { open: boolean }) =>
@@ -279,6 +284,146 @@ describe('ProducaoDetalhePage', () => {
     await user.click(screen.getByRole('button', { name: 'Iniciar' }));
     expect(
       await screen.findByRole('dialog', { name: 'iniciar' }),
+    ).toBeInTheDocument();
+  });
+
+  it('destaca WIP, custo WIP, saídas planejadas e perdas segregadas', () => {
+    (useProductionOrder as jest.Mock).mockReturnValue({
+      data: {
+        ...detail,
+        status: 'IN_PROGRESS',
+        isWip: true,
+        wipCost: 27,
+        outputs: [
+          {
+            id: 'po-1',
+            sheetOutputId: 'so-1',
+            itemId: 'item-1',
+            itemName: 'Arroz cozido',
+            itemUnit: 'KG',
+            sortOrder: 0,
+            isPrimary: true,
+            isByproduct: false,
+            unit: 'KG',
+            plannedQuantity: 8,
+            goodQuantity: null,
+            abnormalQuantity: 0,
+            wasteQuantity: 0,
+            specificUnitCost: 0,
+            allocationValue: null,
+            allocatedCost: null,
+            abnormalLossCost: 0,
+            wasteCost: 0,
+            unitCost: null,
+            stockLotId: null,
+          },
+        ],
+        losses: [
+          {
+            id: 'loss-1',
+            productionOutputId: 'po-1',
+            itemId: 'item-1',
+            itemName: 'Arroz cozido',
+            kind: 'ABNORMAL_LOSS',
+            quantity: 0.5,
+            unit: 'KG',
+            costValue: 5,
+            reason: 'Queimou',
+            createdBy: 'u1',
+            createdAt: '2026-12-10T08:00:00.000Z',
+          },
+          {
+            id: 'loss-2',
+            productionOutputId: 'po-1',
+            itemId: 'item-1',
+            itemName: 'Arroz cozido',
+            kind: 'WASTE',
+            quantity: 1,
+            unit: 'KG',
+            costValue: 8,
+            reason: 'Sobrou',
+            createdBy: 'u1',
+            createdAt: '2026-12-10T08:00:00.000Z',
+          },
+        ],
+        summary: { ...detail.summary, costComplete: true },
+      },
+      isLoading: false,
+      refetch: mockRefetch,
+    });
+    render(<ProducaoDetalhePage />);
+    expect(screen.getByText('WIP')).toBeInTheDocument();
+    expect(screen.getByText('Custo WIP')).toBeInTheDocument();
+    expect(screen.getByText('R$ 27,00')).toBeInTheDocument();
+    expect(screen.getByText('Custo completo.')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Saídas planejadas' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Arroz cozido').length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole('heading', { name: 'Perdas e descartes' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Perda anormal' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Descarte' })).toBeInTheDocument();
+    expect(screen.getByText(/Queimou/)).toBeInTheDocument();
+    expect(screen.getByText(/Sobrou/)).toBeInTheDocument();
+  });
+
+  it('em 409 no cancelamento exibe a mensagem e recarrega o lote', async () => {
+    mockCancel.mockRejectedValue({
+      response: {
+        status: 409,
+        data: { message: 'Lote alterado por outro usuário' },
+      },
+    });
+    const user = userEvent.setup();
+    render(<ProducaoDetalhePage />);
+    await user.click(screen.getByRole('button', { name: 'Cancelar lote' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Lote alterado por outro usuário',
+    );
+    expect(mockRefetch).toHaveBeenCalled();
+  });
+
+  it('abre o diálogo de fechamento por saídas quando o lote tem saídas', async () => {
+    (useProductionOrder as jest.Mock).mockReturnValue({
+      data: {
+        ...detail,
+        status: 'IN_PROGRESS',
+        outputs: [
+          {
+            id: 'po-1',
+            sheetOutputId: 'so-1',
+            itemId: 'item-1',
+            itemName: 'Arroz cozido',
+            itemUnit: 'KG',
+            sortOrder: 0,
+            isPrimary: true,
+            isByproduct: false,
+            unit: 'KG',
+            plannedQuantity: 8,
+            goodQuantity: null,
+            abnormalQuantity: 0,
+            wasteQuantity: 0,
+            specificUnitCost: 0,
+            allocationValue: null,
+            allocatedCost: null,
+            abnormalLossCost: 0,
+            wasteCost: 0,
+            unitCost: null,
+            stockLotId: null,
+          },
+        ],
+      },
+      isLoading: false,
+      refetch: mockRefetch,
+    });
+    const user = userEvent.setup();
+    render(<ProducaoDetalhePage />);
+    await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'fechar-lote' }),
     ).toBeInTheDocument();
   });
 
