@@ -21,6 +21,7 @@ interface SearchableSelectProps {
   ariaLabel: string;
   id?: string;
   invalid?: boolean;
+  describedBy?: string;
   placeholder?: string;
   searchPlaceholder?: string;
   emptyMessage?: string;
@@ -35,6 +36,7 @@ export default function SearchableSelect({
   ariaLabel,
   id,
   invalid = false,
+  describedBy,
   placeholder = 'Selecione',
   searchPlaceholder = 'Buscar...',
   emptyMessage = 'Nenhum resultado encontrado.',
@@ -75,6 +77,7 @@ export default function SearchableSelect({
         aria-label={ariaLabel}
         aria-expanded={open}
         aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         disabled={disabled}
         className={cn(
           'flex h-11 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 py-2 text-left text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30',

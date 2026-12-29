@@ -51,7 +51,7 @@ const products = [
     name: 'Suco',
     salePrice: 10,
     costPrice: 3,
-    theoreticalCost: 3,
+    theoreticalCost: 8,
     preparationTime: 5,
     isActive: true,
     recipeItems: [],
@@ -156,7 +156,30 @@ describe('ProductsPage', () => {
     expect(screen.getByText(/Balcão/)).toBeInTheDocument();
     expect(screen.getByText(/Diário/)).toBeInTheDocument();
     expect(screen.getAllByText(/Custo teórico/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Custo médio/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Custo médio em estoque/)).toHaveLength(2);
+  });
+
+  it('calcula a margem pelo custo teórico do backend, não pelo custo médio em estoque', () => {
+    render(<ProductsPage />);
+
+    // Pizza: (45 - 14) / 45 = 68,9% -> 69% (custo médio 12 daria 73%)
+    expect(screen.getByText('69%')).toBeInTheDocument();
+    // Suco: (10 - 8) / 10 = 20% (custo médio 3 daria 70%)
+    expect(screen.getByText('20%')).toBeInTheDocument();
+    expect(screen.queryByText('73%')).not.toBeInTheDocument();
+    expect(screen.queryByText('70%')).not.toBeInTheDocument();
+  });
+
+  it('não presume classificação ACABADO quando metadados do Item ainda não chegaram', () => {
+    (useItems as jest.Mock).mockReturnValue({
+      data: [],
+      isLoading: true,
+    });
+    render(<ProductsPage />);
+
+    expect(screen.queryByText('Acabado')).not.toBeInTheDocument();
+    expect(screen.queryByText('Misto')).not.toBeInTheDocument();
+    expect(screen.getByText('Pizza')).toBeInTheDocument();
   });
 
   it('filtra os produtos vendáveis por classificação do Item', async () => {

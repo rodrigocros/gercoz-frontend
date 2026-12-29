@@ -19,6 +19,7 @@ interface Props {
   items: ItemView[];
   onEdit: (item: ItemView) => void;
   onArchive: (item: ItemView) => void;
+  archiveDisabled?: boolean;
 }
 
 const PERMISSION_BADGES: Array<{
@@ -32,14 +33,25 @@ const PERMISSION_BADGES: Array<{
 ];
 
 const pendingIssues = (item: ItemView): string[] => {
+  if (!item.isActive) return [];
   const issues: string[] = [];
-  if (item.costPrice <= 0) issues.push('Sem custo');
+  const stockable =
+    item.canPurchase || item.canProduce || item.canIngredient || item.canSell;
+  if (stockable && item.costPrice <= 0) issues.push('Sem custo');
   if (item.canSell && item.salePrice <= 0) issues.push('Sem preço');
-  if (item.stock <= 0) issues.push('Sem estoque');
+  if (item.canSell && item.stock <= 0) issues.push('Sem estoque');
+  if ((item.canPurchase || item.canIngredient) && item.minStock <= 0) {
+    issues.push('Sem estoque mínimo');
+  }
   return issues;
 };
 
-export default function ItemList({ items, onEdit, onArchive }: Props) {
+export default function ItemList({
+  items,
+  onEdit,
+  onArchive,
+  archiveDisabled = false,
+}: Props) {
   return (
     <Table>
       <TableHeader>
@@ -93,7 +105,7 @@ export default function ItemList({ items, onEdit, onArchive }: Props) {
               <TableCell>
                 <span className="flex items-center gap-2">
                   {formatQuantity(item.stock, item.unit)}
-                  {item.stock <= item.minStock && (
+                  {item.minStock > 0 && item.stock <= item.minStock && (
                     <Badge variant="destructive">Baixo</Badge>
                   )}
                 </span>
@@ -144,6 +156,7 @@ export default function ItemList({ items, onEdit, onArchive }: Props) {
                     size="sm"
                     variant="destructive"
                     onClick={() => onArchive(item)}
+                    disabled={archiveDisabled}
                   >
                     Arquivar
                   </Button>

@@ -43,15 +43,21 @@ const STATUS_FILTER_ITEMS = [
 ];
 
 function getMarginVariant(
-  costPrice: number,
+  marginPct: number,
   salePrice: number,
 ): 'default' | 'secondary' | 'destructive' {
   if (salePrice === 0) return 'destructive';
-  const pct = ((salePrice - costPrice) / salePrice) * 100;
-  if (pct >= 40) return 'default';
-  if (pct >= 20) return 'secondary';
+  if (marginPct >= 40) return 'default';
+  if (marginPct >= 20) return 'secondary';
   return 'destructive';
 }
+
+const getMarginPct = (product: Product): number => {
+  if (product.salePrice <= 0) return 0;
+  if (product.marginPct !== undefined) return product.marginPct;
+  const basis = product.theoreticalCost ?? product.costPrice;
+  return ((product.salePrice - basis) / product.salePrice) * 100;
+};
 
 export default function ProductsPage() {
   const { data: products = [], isLoading } = useProducts();
@@ -75,7 +81,7 @@ export default function ProductsPage() {
     const meta = itemById.get(product.id);
     return {
       product,
-      kind: (product.kind ?? meta?.kind ?? 'ACABADO') as ItemKind,
+      kind: (product.kind ?? meta?.kind ?? null) as ItemKind | null,
       storageSector: meta?.storageSector ?? product.storageSector ?? null,
       inventoryFrequency:
         meta?.inventoryFrequency ?? product.inventoryFrequency ?? null,
@@ -175,7 +181,9 @@ export default function ProductsPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map(
-            ({ product, kind, storageSector, inventoryFrequency }) => (
+            ({ product, kind, storageSector, inventoryFrequency }) => {
+              const marginPct = getMarginPct(product);
+              return (
             <Card key={product.id} className="relative">
               <CardHeader className="pb-2">
                 <div className="flex justify-between items-start">
@@ -184,15 +192,14 @@ export default function ProductsPage() {
                     {!product.isActive ? (
                       <Badge variant="secondary">Rascunho</Badge>
                     ) : null}
-                    <Badge variant="outline">{itemKindLabel(kind)}</Badge>
+                    {kind ? (
+                      <Badge variant="outline">{itemKindLabel(kind)}</Badge>
+                    ) : null}
                     <TestRecordBadge values={[product.name]} />
                   </CardTitle>
-                  <Badge variant={getMarginVariant(product.costPrice, product.salePrice)}>
+                  <Badge variant={getMarginVariant(marginPct, product.salePrice)}>
                     {product.salePrice > 0
-                      ? formatPercent(
-                          ((product.salePrice - product.costPrice) / product.salePrice) * 100,
-                          0,
-                        )
+                      ? formatPercent(marginPct, 0)
                       : 'N/A'}
                   </Badge>
                 </div>
@@ -203,7 +210,7 @@ export default function ProductsPage() {
               <CardContent>
                 <div className="flex justify-between text-sm mb-1">
                   <span className="text-gray-500">
-                    Custo médio: {formatBRL(product.costPrice)}
+                    Custo médio em estoque: {formatBRL(product.costPrice)}
                   </span>
                   <span className="font-semibold">
                     Venda: {formatBRL(product.salePrice)}
@@ -261,7 +268,8 @@ export default function ProductsPage() {
                 </div>
               </CardContent>
             </Card>
-            ),
+              );
+            },
           )}
         </div>
       )}

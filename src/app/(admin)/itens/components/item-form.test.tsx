@@ -145,13 +145,13 @@ describe('ItemForm', () => {
     ).toHaveAttribute('href', '/fichas');
   });
 
-  it('exibe erro por campo devolvido pelo backend', async () => {
+  it('exibe mensagem de conflito 409 de nome duplicado', async () => {
     const user = userEvent.setup();
     mockCreate.mockRejectedValueOnce({
       response: {
+        status: 409,
         data: {
           message: 'Já existe um item com este nome',
-          fieldErrors: { name: 'Já existe um item com este nome' },
         },
       },
     });
@@ -163,10 +163,93 @@ describe('ItemForm', () => {
     await user.click(screen.getByLabelText('Comprado'));
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
 
-    expect(
-      await screen.findByText('Já existe um item com este nome'),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Já existe um item com este nome',
+    );
     expect(mockCreate).toHaveBeenCalled();
+  });
+
+  it('exibe fieldErrors do backend inline para minStock e salePrice', async () => {
+    const user = userEvent.setup();
+    mockCreate.mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: {
+          message: 'Dados inválidos',
+          fieldErrors: {
+            minStock: 'Estoque mínimo não pode ser negativo',
+            salePrice: 'Preço de venda não pode ser negativo',
+          },
+        },
+      },
+    });
+    render(<ItemForm onSuccess={jest.fn()} />);
+
+    fireEvent.change(screen.getByLabelText('Nome'), {
+      target: { value: 'Frango' },
+    });
+    await user.click(screen.getByLabelText('Comprado'));
+    await user.click(screen.getByLabelText('Vendido no PDV'));
+    fireEvent.change(screen.getByLabelText('Estoque mínimo'), {
+      target: { value: '2' },
+    });
+    fireEvent.change(screen.getByLabelText(/Preço de venda/i), {
+      target: { value: '10' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(
+      await screen.findByText('Estoque mínimo não pode ser negativo'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Preço de venda não pode ser negativo'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Estoque mínimo')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(screen.getByLabelText(/Preço de venda/i)).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+  });
+
+  it('bloqueia valores negativos no cliente antes de chamar o backend', async () => {
+    const user = userEvent.setup();
+    render(<ItemForm onSuccess={jest.fn()} />);
+
+    fireEvent.change(screen.getByLabelText('Nome'), {
+      target: { value: 'Frango' },
+    });
+    await user.click(screen.getByLabelText('Comprado'));
+    await user.click(screen.getByLabelText('Vendido no PDV'));
+    fireEvent.change(screen.getByLabelText(/Saldo inicial/i), {
+      target: { value: '-2' },
+    });
+    fireEvent.change(screen.getByLabelText(/Custo unitário/i), {
+      target: { value: '-1' },
+    });
+    fireEvent.change(screen.getByLabelText('Estoque mínimo'), {
+      target: { value: '-3' },
+    });
+    fireEvent.change(screen.getByLabelText(/Preço de venda/i), {
+      target: { value: '-4' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(
+      await screen.findByText('Saldo inicial não pode ser negativo'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Custo unitário não pode ser negativo'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Estoque mínimo não pode ser negativo'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Preço de venda não pode ser negativo'),
+    ).toBeInTheDocument();
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it('exibe a mensagem de conflito 409 do backend ao remover Produzido', async () => {
@@ -227,6 +310,9 @@ describe('ItemForm', () => {
     expect(screen.getByTestId('item-cost-readonly')).toHaveTextContent(
       'Custo médio',
     );
+    expect(
+      screen.getByText(/movimentações de estoque e inventário/i),
+    ).toBeInTheDocument();
     expect(screen.queryByLabelText(/Saldo inicial/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Custo unitário/i)).not.toBeInTheDocument();
 

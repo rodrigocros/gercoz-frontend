@@ -259,7 +259,7 @@ export default function IngredientsPage() {
                 <TableCell>
                   <span className="flex items-center gap-2">
                     {formatQuantity(ing.stock, ing.unit as Unit)}
-                    {ing.stock <= ing.minStock && (
+                    {ing.minStock > 0 && ing.stock <= ing.minStock && (
                       <Badge variant="destructive">Baixo</Badge>
                     )}
                   </span>

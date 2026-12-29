@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ItensPage from './page';
 import { useArchiveItem, useCreateItem, useItems, useUpdateItem } from '@/hooks/use-items';
 import { useCategories } from '@/hooks/use-products';
@@ -96,6 +96,30 @@ const makeItems = (): ItemView[] => [
     storageSector: null,
     inventoryFrequency: 'ON_DEMAND',
     isActive: false,
+    archivedAt: null,
+  },
+  {
+    id: 'item-4',
+    code: 'REF-1',
+    name: 'Refrigerante',
+    description: null,
+    categoryId: null,
+    categoryName: 'Bebidas',
+    unit: 'UN',
+    canPurchase: true,
+    canProduce: false,
+    canIngredient: false,
+    canSell: true,
+    kind: 'ACABADO',
+    stock: 0,
+    costPrice: 0,
+    salePrice: 0,
+    minStock: 0,
+    supplierId: null,
+    preparationTime: 15,
+    storageSector: null,
+    inventoryFrequency: 'ON_DEMAND',
+    isActive: true,
     archivedAt: null,
   },
 ];
@@ -240,19 +264,24 @@ describe('ItensPage', () => {
     ).toHaveAttribute('href', '/fichas?itemId=item-2');
   });
 
-  it('busca por nome ou código e filtra por classificação', async () => {
+  it('busca por nome, código ou categoria e filtra por classificação sem consultas duplicadas', async () => {
     const user = userEvent.setup();
     render(<ItensPage />);
+
+    expect(useItems).toHaveBeenCalledWith();
 
     fireEvent.change(
       screen.getByPlaceholderText('Buscar por nome ou código'),
       { target: { value: 'molho' } },
     );
-
-    expect(useItems).toHaveBeenLastCalledWith(
-      expect.objectContaining({ search: 'molho' }),
-    );
     expect(screen.getByText('Molho')).toBeInTheDocument();
+    expect(screen.queryByText('Frango')).not.toBeInTheDocument();
+
+    fireEvent.change(
+      screen.getByPlaceholderText('Buscar por nome ou código'),
+      { target: { value: 'bebidas' } },
+    );
+    expect(screen.getByText('Água')).toBeInTheDocument();
     expect(screen.queryByText('Frango')).not.toBeInTheDocument();
 
     fireEvent.change(
@@ -265,11 +294,11 @@ describe('ItensPage', () => {
     );
     await user.click(await screen.findByRole('option', { name: 'Misto' }));
 
-    expect(useItems).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: 'MISTO' }),
-    );
     expect(screen.getByText('Molho')).toBeInTheDocument();
     expect(screen.queryByText('Frango')).not.toBeInTheDocument();
+    expect(
+      (useItems as jest.Mock).mock.calls.every((call) => call.length === 0),
+    ).toBe(true);
   });
 
   it('cria item e atualiza a lista sem recarregar a página', async () => {
@@ -304,13 +333,165 @@ describe('ItensPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('arquiva item ao clicar em Arquivar', async () => {
+  it('arquiva item após confirmação', async () => {
     const user = userEvent.setup();
     render(<ItensPage />);
 
     const archiveButtons = screen.getAllByRole('button', { name: 'Arquivar' });
     await user.click(archiveButtons[0]);
+    expect(mockArchive).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole('button', { name: 'Confirmar arquivamento' }),
+    );
 
     await waitFor(() => expect(mockArchive).toHaveBeenCalledWith('item-1'));
+  });
+
+  it('exibe erro ao falhar o arquivamento', async () => {
+    const user = userEvent.setup();
+    mockArchive.mockRejectedValueOnce({
+      response: {
+        data: { message: 'Item com lotes não pode ser arquivado' },
+      },
+    });
+    render(<ItensPage />);
+
+    await user.click(screen.getAllByRole('button', { name: 'Arquivar' })[0]);
+    await user.click(
+      screen.getByRole('button', { name: 'Confirmar arquivamento' }),
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Item com lotes não pode ser arquivado',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Confirmar arquivamento' }),
+    ).toBeInTheDocument();
+  });
+
+  it('desabilita os botões de arquivamento enquanto a operação está pendente', async () => {
+    const user = userEvent.setup();
+    let resolveArchive: ((value?: unknown) => void) | undefined;
+    mockArchive.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveArchive = resolve;
+        }),
+    );
+    render(<ItensPage />);
+
+    await user.click(screen.getAllByRole('button', { name: 'Arquivar' })[0]);
+    await user.click(
+      screen.getByRole('button', { name: 'Confirmar arquivamento' }),
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Arquivando...' }),
+    ).toBeDisabled();
+    expect(
+      screen.getAllByRole('button', { name: 'Arquivar', hidden: true })[0],
+    ).toBeDisabled();
+
+    resolveArchive?.();
+    await waitFor(() =>
+      expect(screen.queryByText('Arquivar item')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('só exibe Baixo quando há estoque mínimo positivo', () => {
+    mockItems = makeItems().map((item) =>
+      item.id === 'item-1' ? { ...item, stock: 2, minStock: 2 } : item,
+    );
+    render(<ItensPage />);
+
+    const lowRow = screen.getByText('Frango').closest('tr')!;
+    const zeroRow = screen.getByText('Água').closest('tr')!;
+    expect(within(lowRow).getByText('Baixo')).toBeInTheDocument();
+    expect(within(zeroRow).queryByText('Baixo')).not.toBeInTheDocument();
+  });
+
+  it('não sinaliza pendências para item inativo', () => {
+    render(<ItensPage />);
+
+    const inactiveRow = screen.getByText('Água').closest('tr')!;
+    expect(within(inactiveRow).queryByText('Sem custo')).not.toBeInTheDocument();
+    expect(within(inactiveRow).queryByText('Sem preço')).not.toBeInTheDocument();
+    expect(
+      within(inactiveRow).queryByText('Sem estoque'),
+    ).not.toBeInTheDocument();
+
+    const pendingRow = screen.getByText('Refrigerante').closest('tr')!;
+    expect(within(pendingRow).getByText('Sem custo')).toBeInTheDocument();
+    expect(within(pendingRow).getByText('Sem preço')).toBeInTheDocument();
+    expect(within(pendingRow).getByText('Sem estoque')).toBeInTheDocument();
+    expect(
+      within(pendingRow).getByText('Sem estoque mínimo'),
+    ).toBeInTheDocument();
+  });
+
+  it('restringe as pendências conforme as permissões do item', () => {
+    mockItems = [
+      {
+        ...makeItems()[0],
+        id: 'only-produce',
+        name: 'Produzido sem custo',
+        canPurchase: false,
+        canProduce: true,
+        canIngredient: false,
+        canSell: false,
+        costPrice: 0,
+        stock: 0,
+        minStock: 0,
+      },
+      {
+        ...makeItems()[0],
+        id: 'sell-no-min',
+        name: 'Vendido com estoque',
+        canPurchase: false,
+        canProduce: false,
+        canIngredient: false,
+        canSell: true,
+        costPrice: 5,
+        salePrice: 10,
+        stock: 3,
+        minStock: 0,
+      },
+    ];
+    render(<ItensPage />);
+
+    const produceRow = screen.getByText('Produzido sem custo').closest('tr')!;
+    expect(within(produceRow).getByText('Sem custo')).toBeInTheDocument();
+    expect(within(produceRow).queryByText('Sem preço')).not.toBeInTheDocument();
+    expect(
+      within(produceRow).queryByText('Sem estoque'),
+    ).not.toBeInTheDocument();
+    expect(
+      within(produceRow).queryByText('Sem estoque mínimo'),
+    ).not.toBeInTheDocument();
+
+    const sellRow = screen.getByText('Vendido com estoque').closest('tr')!;
+    expect(within(sellRow).queryByText('Sem custo')).not.toBeInTheDocument();
+    expect(within(sellRow).queryByText('Sem preço')).not.toBeInTheDocument();
+    expect(within(sellRow).queryByText('Sem estoque')).not.toBeInTheDocument();
+    expect(
+      within(sellRow).queryByText('Sem estoque mínimo'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('exibe erro de carregamento em vez de estado vazio', () => {
+    (useItems as jest.Mock).mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: true,
+      error: { response: { data: { message: 'Falha ao carregar itens' } } },
+    });
+    render(<ItensPage />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Falha ao carregar itens',
+    );
+    expect(
+      screen.queryByText('Nenhum item encontrado.'),
+    ).not.toBeInTheDocument();
   });
 });

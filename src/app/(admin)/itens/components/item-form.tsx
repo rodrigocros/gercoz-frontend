@@ -64,9 +64,60 @@ const schema = z
         message: 'Pelo menos uma permissão deve ser marcada',
       });
     }
+    const checkNumeric = (
+      field: 'stock' | 'costPrice' | 'minStock' | 'salePrice' | 'preparationTime',
+      raw: string,
+      label: string,
+      options?: { integer?: boolean },
+    ): boolean => {
+      const trimmed = raw.trim();
+      if (!trimmed) return true;
+      const parsed = parseDecimal(trimmed);
+      if (parsed === undefined || !Number.isFinite(parsed)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [field],
+          message: `${label} deve ser um número`,
+        });
+        return false;
+      }
+      if (parsed < 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [field],
+          message: `${label} não pode ser negativo`,
+        });
+        return false;
+      }
+      if (options?.integer && !Number.isInteger(parsed)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [field],
+          message: `${label} inválido`,
+        });
+        return false;
+      }
+      return true;
+    };
+
+    checkNumeric('stock', data.stock, 'Saldo inicial');
+    const costValid = checkNumeric(
+      'costPrice',
+      data.costPrice,
+      'Custo unitário',
+    );
+    checkNumeric('minStock', data.minStock, 'Estoque mínimo');
+    checkNumeric('salePrice', data.salePrice, 'Preço de venda');
+    checkNumeric(
+      'preparationTime',
+      data.preparationTime,
+      'Tempo de preparo',
+      { integer: true },
+    );
+
     const stock = parseDecimal(data.stock) ?? 0;
     const cost = parseDecimal(data.costPrice) ?? 0;
-    if (stock > 0 && cost <= 0) {
+    if (stock > 0 && cost <= 0 && costValid) {
       ctx.addIssue({
         code: 'custom',
         path: ['costPrice'],
@@ -159,6 +210,23 @@ export default function ItemForm({ item, onSuccess }: Props) {
     canSell,
   });
 
+  const errorProps = (field: keyof FormData) => ({
+    'aria-invalid': !!errors[field] || undefined,
+    'aria-describedby': errors[field] ? `item-${field}-error` : undefined,
+  });
+
+  const renderError = (field: keyof FormData) => {
+    const message = (
+      errors[field] as { message?: string } | undefined
+    )?.message;
+    if (!message) return null;
+    return (
+      <p id={`item-${field}-error`} className="text-sm text-red-500">
+        {message}
+      </p>
+    );
+  };
+
   const categoryOptions = [
     ...((categories ?? []) as Array<{ id: string; name: string }>).map((c) => ({
       value: c.id,
@@ -217,19 +285,27 @@ export default function ItemForm({ item, onSuccess }: Props) {
     } catch (error) {
       const fieldErrors = extractFieldErrors(error);
       let mapped = false;
+      let unmapped = false;
       for (const [field, message] of Object.entries(fieldErrors)) {
         let target = field as keyof FormData;
         if (!FORM_FIELDS.includes(target)) {
           if (field === 'permissions') {
             target = 'canPurchase';
           } else {
+            unmapped = true;
             continue;
           }
         }
         setError(target, { type: 'server', message });
+        if (
+          (target === 'supplierId' && !canPurchase) ||
+          (target === 'salePrice' && !canSell)
+        ) {
+          unmapped = true;
+        }
         mapped = true;
       }
-      setApiError(mapped ? null : extractApiError(error));
+      setApiError(!mapped || unmapped ? extractApiError(error) : null);
     }
   };
 
@@ -247,16 +323,19 @@ export default function ItemForm({ item, onSuccess }: Props) {
             <Label htmlFor="item-name">Nome</Label>
             <Input
               id="item-name"
-              aria-invalid={!!errors.name}
               {...register('name')}
+              {...errorProps('name')}
             />
-            {errors.name && (
-              <p className="text-red-500 text-sm">{errors.name.message}</p>
-            )}
+            {renderError('name')}
           </div>
           <div>
             <Label htmlFor="item-code">Código</Label>
-            <Input id="item-code" {...register('code')} />
+            <Input
+              id="item-code"
+              {...register('code')}
+              {...errorProps('code')}
+            />
+            {renderError('code')}
           </div>
         </div>
 
@@ -273,7 +352,12 @@ export default function ItemForm({ item, onSuccess }: Props) {
               options={categoryOptions}
               placeholder="Selecione"
               emptyMessage="Nenhuma categoria encontrada."
+              invalid={!!errors.categoryId}
+              describedBy={
+                errors.categoryId ? 'item-categoryId-error' : undefined
+              }
             />
+            {renderError('categoryId')}
           </div>
           <div className="space-y-1">
             <Label htmlFor="item-unit">Unidade</Label>
@@ -288,14 +372,22 @@ export default function ItemForm({ item, onSuccess }: Props) {
               }
               options={unitOptions}
               placeholder="Selecione"
+              invalid={!!errors.unit}
+              describedBy={errors.unit ? 'item-unit-error' : undefined}
             />
+            {renderError('unit')}
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="item-sector">Setor de armazenamento</Label>
-            <Input id="item-sector" {...register('storageSector')} />
+            <Input
+              id="item-sector"
+              {...register('storageSector')}
+              {...errorProps('storageSector')}
+            />
+            {renderError('storageSector')}
           </div>
           <div className="space-y-1">
             <Label htmlFor="item-frequency">Frequência de inventário</Label>
@@ -308,26 +400,63 @@ export default function ItemForm({ item, onSuccess }: Props) {
               }
               options={frequencyOptions}
               placeholder="Selecione"
+              invalid={!!errors.inventoryFrequency}
+              describedBy={
+                errors.inventoryFrequency
+                  ? 'item-inventoryFrequency-error'
+                  : undefined
+              }
             />
+            {renderError('inventoryFrequency')}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="item-description">Descrição</Label>
+            <Input
+              id="item-description"
+              {...register('description')}
+              {...errorProps('description')}
+            />
+            {renderError('description')}
+          </div>
+          <div>
+            <Label htmlFor="item-preparation-time">Tempo de preparo (min)</Label>
+            <Input
+              id="item-preparation-time"
+              type="number"
+              min={0}
+              step="1"
+              {...register('preparationTime')}
+              {...errorProps('preparationTime')}
+            />
+            {renderError('preparationTime')}
           </div>
         </div>
 
         <div>
-          <Label htmlFor="item-description">Descrição</Label>
-          <Input id="item-description" {...register('description')} />
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              {...register('isActive')}
+              {...errorProps('isActive')}
+            />
+            Ativo
+          </label>
+          {renderError('isActive')}
         </div>
-
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <input type="checkbox" {...register('isActive')} />
-          Ativo
-        </label>
       </section>
 
       <section className="space-y-2">
         <h3 className="text-base font-semibold">Permissões</h3>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" {...register('canPurchase')} />
+            <input
+              type="checkbox"
+              {...register('canPurchase')}
+              {...errorProps('canPurchase')}
+            />
             {ITEM_PERMISSION_LABELS.purchase}
           </label>
           <label className="flex items-center gap-2 text-sm">
@@ -343,9 +472,7 @@ export default function ItemForm({ item, onSuccess }: Props) {
             {ITEM_PERMISSION_LABELS.sell}
           </label>
         </div>
-        {errors.canPurchase && (
-          <p className="text-red-500 text-sm">{errors.canPurchase.message}</p>
-        )}
+        {renderError('canPurchase')}
         <p className="text-sm text-muted-foreground">
           Classificação:{' '}
           <span data-testid="item-kind-preview">{itemKindLabel(previewKind)}</span>
@@ -360,25 +487,34 @@ export default function ItemForm({ item, onSuccess }: Props) {
           <Input
             id="item-min-stock"
             type="number"
+            min={0}
             step="0.001"
             {...register('minStock')}
+            {...errorProps('minStock')}
           />
+          {renderError('minStock')}
         </div>
 
         {item ? (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <div
-              data-testid="item-stock-readonly"
-              className="rounded-md border border-border px-3 py-2 text-sm"
-            >
-              Saldo atual: {formatQuantity(item.stock, item.unit)}
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div
+                data-testid="item-stock-readonly"
+                className="rounded-md border border-border px-3 py-2 text-sm"
+              >
+                Saldo atual: {formatQuantity(item.stock, item.unit)}
+              </div>
+              <div
+                data-testid="item-cost-readonly"
+                className="rounded-md border border-border px-3 py-2 text-sm"
+              >
+                Custo médio: {formatBRL(item.costPrice)}
+              </div>
             </div>
-            <div
-              data-testid="item-cost-readonly"
-              className="rounded-md border border-border px-3 py-2 text-sm"
-            >
-              Custo médio: {formatBRL(item.costPrice)}
-            </div>
+            <p className="text-xs text-muted-foreground">
+              Saldo e custo são alterados por movimentações de estoque e
+              inventário.
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -387,24 +523,24 @@ export default function ItemForm({ item, onSuccess }: Props) {
               <Input
                 id="item-stock"
                 type="number"
+                min={0}
                 step="0.001"
                 {...register('stock')}
+                {...errorProps('stock')}
               />
+              {renderError('stock')}
             </div>
             <div>
               <Label htmlFor="item-cost-price">Custo unitário</Label>
               <Input
                 id="item-cost-price"
                 type="number"
+                min={0}
                 step="0.01"
-                aria-invalid={!!errors.costPrice}
                 {...register('costPrice')}
+                {...errorProps('costPrice')}
               />
-              {errors.costPrice && (
-                <p className="text-red-500 text-sm">
-                  {errors.costPrice.message}
-                </p>
-              )}
+              {renderError('costPrice')}
             </div>
           </div>
         )}
@@ -415,9 +551,12 @@ export default function ItemForm({ item, onSuccess }: Props) {
             <Input
               id="item-sale-price"
               type="number"
+              min={0}
               step="0.01"
               {...register('salePrice')}
+              {...errorProps('salePrice')}
             />
+            {renderError('salePrice')}
           </div>
         )}
       </section>
@@ -435,7 +574,12 @@ export default function ItemForm({ item, onSuccess }: Props) {
             options={supplierOptions}
             placeholder="Selecione"
             emptyMessage="Nenhum fornecedor encontrado."
+            invalid={!!errors.supplierId}
+            describedBy={
+              errors.supplierId ? 'item-supplierId-error' : undefined
+            }
           />
+          {renderError('supplierId')}
         </section>
       )}
 

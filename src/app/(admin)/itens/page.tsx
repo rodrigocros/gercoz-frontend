@@ -1,8 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { useArchiveItem, useItems } from '@/hooks/use-items';
-import type { ItemFilters } from '@/hooks/use-items';
 import { useCategories } from '@/hooks/use-products';
+import { extractApiError } from '@/lib/api-error';
 import type { Category } from '@/hooks/use-products';
 import {
   INVENTORY_FREQUENCIES,
@@ -13,12 +13,7 @@ import {
   ITEM_PERMISSION_LABELS,
   inventoryFrequencyLabel,
 } from '@/types/item';
-import type {
-  InventoryFrequency,
-  ItemKind,
-  ItemPermission,
-  ItemView,
-} from '@/types/item';
+import type { ItemPermission, ItemView } from '@/types/item';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -29,7 +24,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import ItemForm from './components/item-form';
 import ItemList from './components/item-list';
 
@@ -73,35 +73,26 @@ export default function ItensPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ItemView | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<ItemView | null>(null);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [archivePending, setArchivePending] = useState(false);
 
   const { data: categories = [] } = useCategories();
   const archiveItem = useArchiveItem();
 
-  const filters: ItemFilters = {
-    ...(search.trim() ? { search: search.trim() } : {}),
-    ...(permissionFilter !== ALL
-      ? { permission: permissionFilter as ItemPermission }
-      : {}),
-    ...(kindFilter !== ALL ? { kind: kindFilter as ItemKind } : {}),
-    ...(categoryFilter !== ALL ? { categoryId: categoryFilter } : {}),
-    ...(sectorFilter !== ALL ? { sector: sectorFilter } : {}),
-    ...(frequencyFilter !== ALL
-      ? { frequency: frequencyFilter as InventoryFrequency }
-      : {}),
-    ...(statusFilter !== ALL
-      ? { active: statusFilter === 'active' }
-      : {}),
-  };
+  // Fonte única: a busca do backend cobre apenas nome/código, então a lista
+  // completa é filtrada no cliente (inclui categoria e demais filtros).
+  const {
+    data: allItems = [],
+    isLoading,
+    isError,
+    error,
+  } = useItems();
 
-  // A busca do backend cobre nome/código; a lista completa permite também
-  // filtrar por categoria e manter os demais filtros consistentes na tela.
-  const { data: allItems = [] } = useItems();
-  const { data: serverItems = [], isLoading } = useItems(filters);
-
-  const source = allItems.length > 0 ? allItems : serverItems;
+  const source = (allItems ?? []) as ItemView[];
   const term = search.trim().toLowerCase();
 
-  const items = (source as ItemView[]).filter((item: ItemView) => {
+  const items = source.filter((item: ItemView) => {
     if (term) {
       const matchesSearch =
         item.name.toLowerCase().includes(term) ||
@@ -144,18 +135,26 @@ export default function ItensPage() {
     ALL,
     ...Array.from(
       new Set(
-        (source as ItemView[])
+        source
           .map((item: ItemView) => item.storageSector)
           .filter((sector): sector is string => !!sector),
       ),
     ),
   ];
 
-  const handleArchive = async (item: ItemView) => {
+  const archiveBusy = archivePending || !!archiveItem.isPending;
+
+  const handleConfirmArchive = async () => {
+    if (!archiveTarget) return;
+    setArchiveError(null);
+    setArchivePending(true);
     try {
-      await archiveItem.mutateAsync(item.id);
-    } catch {
-      // Erros de arquivamento são exibidos pelo estado global de notificações.
+      await archiveItem.mutateAsync(archiveTarget.id);
+      setArchiveTarget(null);
+    } catch (error) {
+      setArchiveError(extractApiError(error));
+    } finally {
+      setArchivePending(false);
     }
   };
 
@@ -344,18 +343,73 @@ export default function ItensPage() {
 
       {isLoading ? (
         <p className="text-gray-500">Carregando...</p>
+      ) : isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {extractApiError(error)}
+        </p>
       ) : items.length === 0 ? (
         <p className="text-gray-500">Nenhum item encontrado.</p>
       ) : (
         <ItemList
           items={items}
+          archiveDisabled={archiveBusy}
           onEdit={(item) => {
             setEditing(item);
             setFormOpen(true);
           }}
-          onArchive={handleArchive}
+          onArchive={(item) => {
+            setArchiveError(null);
+            setArchiveTarget(item);
+          }}
         />
       )}
+
+      <Dialog
+        open={!!archiveTarget}
+        onOpenChange={(open) => {
+          if (!open && !archivePending) {
+            setArchiveTarget(null);
+            setArchiveError(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Arquivar item</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Deseja arquivar o item{' '}
+            <span className="font-medium text-foreground">
+              {archiveTarget?.name}
+            </span>
+            ?
+          </p>
+          {archiveError && (
+            <p role="alert" className="text-sm text-destructive">
+              {archiveError}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setArchiveTarget(null);
+                setArchiveError(null);
+              }}
+              disabled={archiveBusy}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmArchive}
+              disabled={archiveBusy}
+            >
+              {archiveBusy ? 'Arquivando...' : 'Confirmar arquivamento'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">

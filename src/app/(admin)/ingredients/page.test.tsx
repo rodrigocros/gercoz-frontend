@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import IngredientsPage from './page';
 import { useIngredients, useDeleteIngredient } from '@/hooks/use-ingredients';
@@ -186,6 +186,34 @@ describe('IngredientsPage', () => {
     expect(screen.getByText('Alface')).toBeInTheDocument();
     expect(screen.getByText('Recheio')).toBeInTheDocument();
     expect(screen.getByText('Leite')).toBeInTheDocument();
+  });
+
+  it('só exibe Baixo quando há estoque mínimo positivo', () => {
+    (useIngredients as jest.Mock).mockReturnValue({
+      data: [
+        {
+          ...ingredients[0],
+          id: 'ing-low',
+          name: 'Baixo estoque',
+          stock: 1,
+          minStock: 2,
+        },
+        {
+          ...ingredients[1],
+          id: 'ing-zero',
+          name: 'Sem mínimo',
+          stock: 0,
+          minStock: 0,
+        },
+      ],
+      isLoading: false,
+    });
+    render(<IngredientsPage />);
+
+    const lowRow = screen.getByText('Baixo estoque').closest('tr')!;
+    const zeroRow = screen.getByText('Sem mínimo').closest('tr')!;
+    expect(within(lowRow).getByText('Baixo')).toBeInTheDocument();
+    expect(within(zeroRow).queryByText('Baixo')).not.toBeInTheDocument();
   });
 
   it('exibe classificação, permissões, setor e frequência do Item', () => {
