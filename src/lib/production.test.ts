@@ -1,13 +1,19 @@
 import {
-  allowedActions, buildCloseInput, buildConsumptionInput,
+  allowedActions, buildAllocationPreviewInput, buildCloseInput,
+  buildConsumptionInput,
   buildConsumptionUpdateInput, buildControlInput, buildCorrectInput,
-  buildCreateInput, buildPlanningInput, calculatedLeftover, convertQuantity,
+  buildCorrectWithOutputsInput, buildCreateInput, buildOutputsPayload,
+  buildPlanningInput, calculatedLeftover, convertQuantity,
   formatAttainment, formatDeviation,
-  isOutOfLimits, leftoverPolicyLabel, planningMetaConsistent, planningMetaInput,
+  initialCloseLotValues, initialOutputValuesForOrder,
+  isOutOfLimits, leftoverPolicyLabel, outputSnapshotSignature,
+  planningMetaConsistent, planningMetaInput,
   productionStatusLabel, productionStatusVariant, suggestedLotCode,
-  validateClose, validateConsumption, validateControl, validateCorrect,
-  validateNewLot, validatePlanning,
+  validateClose, validateConsumption, validateControl,
+  validateCorrect, validateCorrectWithOutputs,
+  validateNewLot, validateOutputValues, validatePlanning,
 } from './production';
+import type { ProductionOrderDetail, ProductionOutputDetail } from '@/types/production';
 
 describe('rótulos e variantes', () => {
   it('traduz os status', () => {
@@ -399,5 +405,323 @@ describe('planejamento da meta', () => {
     expect(planningMetaConsistent(4.5, 30, 150, 'G', 'KG')).toBe(true);
     expect(planningMetaConsistent(5, 30, 150, 'G', 'KG')).toBe(false);
     expect(planningMetaConsistent(1, 1, 0, 'G', 'KG')).toBe(false);
+  });
+});
+
+describe('fechamento e correção por saídas', () => {
+  const outputFixture = (
+    overrides: Partial<ProductionOutputDetail> = {},
+  ): ProductionOutputDetail => ({
+    id: 'out-1',
+    sheetOutputId: 'so-1',
+    itemId: 'item-1',
+    itemName: 'Arroz cozido',
+    itemUnit: 'KG',
+    sortOrder: 0,
+    isPrimary: true,
+    isByproduct: false,
+    unit: 'KG',
+    plannedQuantity: 8,
+    goodQuantity: 0,
+    abnormalQuantity: 0,
+    wasteQuantity: 0,
+    specificUnitCost: 0,
+    allocationValue: null,
+    allocatedCost: null,
+    abnormalLossCost: 0,
+    wasteCost: 0,
+    unitCost: null,
+    stockLotId: null,
+    ...overrides,
+  });
+
+  const orderFixture = (
+    overrides: Partial<ProductionOrderDetail> = {},
+  ): ProductionOrderDetail =>
+    ({
+      id: 'o1',
+      outputs: [outputFixture()],
+      losses: [],
+      leftoverDestination: null,
+      packagingCost: null,
+      otherCosts: null,
+      notes: null,
+      ...overrides,
+    }) as ProductionOrderDetail;
+
+  it('mostra zero explícito nas quantidades e pré-preenche o motivo das perdas', () => {
+    const order = orderFixture({
+      outputs: [
+        outputFixture({
+          goodQuantity: 7.5,
+          abnormalQuantity: 0,
+          wasteQuantity: 0,
+        }),
+        outputFixture({
+          id: 'out-2',
+          sheetOutputId: 'so-2',
+          itemId: 'item-2',
+          itemName: 'Caldo',
+          goodQuantity: null,
+          abnormalQuantity: 1,
+          wasteQuantity: 0.5,
+        }),
+      ],
+      losses: [
+        {
+          id: 'loss-1',
+          productionOutputId: 'out-1',
+          itemId: 'item-1',
+          itemName: 'Arroz cozido',
+          kind: 'ABNORMAL_LOSS',
+          quantity: 0.5,
+          unit: 'KG',
+          costValue: 5,
+          reason: 'Queimou no fundo',
+          createdBy: 'u1',
+          createdAt: '2026-12-10T08:00:00.000Z',
+        },
+        {
+          id: 'loss-2',
+          productionOutputId: 'out-1',
+          itemId: 'item-1',
+          itemName: 'Arroz cozido',
+          kind: 'WASTE',
+          quantity: 1,
+          unit: 'KG',
+          costValue: 4,
+          reason: 'Sobrou',
+          createdBy: 'u1',
+          createdAt: '2026-12-10T08:00:00.000Z',
+        },
+      ],
+    });
+
+    const closeValues = initialCloseLotValues(order);
+    expect(closeValues.outputs['so-1']).toEqual({
+      goodQuantity: '7,5',
+      abnormalLossQuantity: '0',
+      wasteQuantity: '0',
+      notes: 'Queimou no fundo; Sobrou',
+    });
+    expect(closeValues.outputs['so-2'].goodQuantity).toBe('');
+    expect(closeValues.outputs['so-2'].abnormalLossQuantity).toBe('1');
+    expect(closeValues.outputs['so-2'].wasteQuantity).toBe('0,5');
+    expect(initialOutputValuesForOrder(order)['so-1'].notes).toBe(
+      'Queimou no fundo; Sobrou',
+    );
+  });
+
+  it('preserva o motivo da perda no payload ao corrigir apenas custos', () => {
+    const order = orderFixture({
+      packagingCost: 10,
+      outputs: [
+        outputFixture({
+          goodQuantity: 7.5,
+          abnormalQuantity: 0.5,
+          wasteQuantity: 1,
+        }),
+      ],
+      losses: [
+        {
+          id: 'loss-1',
+          productionOutputId: 'out-1',
+          itemId: 'item-1',
+          itemName: 'Arroz cozido',
+          kind: 'ABNORMAL_LOSS',
+          quantity: 0.5,
+          unit: 'KG',
+          costValue: 5,
+          reason: 'Queimou no fundo',
+          createdBy: 'u1',
+          createdAt: '2026-12-10T08:00:00.000Z',
+        },
+      ],
+    });
+    const outputValues = initialOutputValuesForOrder(order);
+    const payload = buildCorrectWithOutputsInput(
+      order,
+      {
+        actualWeight: '',
+        actualPortions: '',
+        rejectedPortions: '',
+        leftoverDestination: '',
+        packagingCost: '12',
+        otherCosts: '',
+        notes: '',
+        equipment: '',
+        program: '',
+        gn: '',
+        batches: '',
+        shift: '',
+        team: '',
+      },
+      outputValues,
+    );
+    expect(payload.packagingCost).toBe(12);
+    expect(payload.outputs?.[0]).toEqual({
+      sheetOutputId: 'so-1',
+      goodQuantity: 7.5,
+      abnormalLossQuantity: 0.5,
+      wasteQuantity: 1,
+      notes: 'Queimou no fundo',
+    });
+  });
+
+  it('envia zero explícito ao limpar custos e envia porções rejeitadas ajustadas', () => {
+    const order = orderFixture({
+      packagingCost: 10,
+      otherCosts: 5,
+      outputs: [
+        outputFixture({
+          goodQuantity: 7.5,
+          abnormalQuantity: 0.5,
+          wasteQuantity: 1,
+        }),
+      ],
+      losses: [
+        {
+          id: 'loss-1',
+          productionOutputId: 'out-1',
+          itemId: 'item-1',
+          itemName: 'Arroz cozido',
+          kind: 'ABNORMAL_LOSS',
+          quantity: 0.5,
+          unit: 'KG',
+          costValue: 5,
+          reason: 'Queimou no fundo',
+          createdBy: 'u1',
+          createdAt: '2026-12-10T08:00:00.000Z',
+        },
+      ],
+    });
+    const payload = buildCorrectWithOutputsInput(
+      order,
+      {
+        actualWeight: '',
+        actualPortions: '',
+        rejectedPortions: '20',
+        leftoverDestination: '',
+        packagingCost: '',
+        otherCosts: '',
+        notes: '',
+        equipment: '',
+        program: '',
+        gn: '',
+        batches: '',
+        shift: '',
+        team: '',
+      },
+      initialOutputValuesForOrder(order),
+    );
+    expect(payload.packagingCost).toBe(0);
+    expect(payload.otherCosts).toBe(0);
+    expect(payload.rejectedPortions).toBe(20);
+  });
+
+  it('valida porções rejeitadas na correção por saída', () => {
+    const outputs = [outputFixture({ goodQuantity: 7.5 })];
+    const values = initialOutputValuesForOrder(orderFixture({ outputs }));
+    const base = {
+      actualWeight: '',
+      actualPortions: '',
+      rejectedPortions: '-1',
+      leftoverDestination: '',
+      packagingCost: '',
+      otherCosts: '',
+      notes: '',
+      equipment: '',
+      program: '',
+      gn: '',
+      batches: '',
+      shift: '',
+      team: '',
+    };
+    expect(
+      validateCorrectWithOutputs(base, values, outputs).rejectedPortions,
+    ).toBe('Porções rejeitadas devem ser um inteiro maior ou igual a zero');
+    expect(
+      validateCorrectWithOutputs(
+        { ...base, rejectedPortions: '2' },
+        values,
+        outputs,
+      ).rejectedPortions,
+    ).toBeUndefined();
+  });
+
+  it('monta a prévia de rateio somente com quantidades válidas e sem notas', () => {
+    const outputs = [
+      outputFixture({ goodQuantity: null, abnormalQuantity: 0, wasteQuantity: 0 }),
+    ];
+    const empty = initialCloseLotValues(orderFixture({ outputs }));
+    expect(buildAllocationPreviewInput(empty, outputs)).toBeNull();
+
+    const values = {
+      ...empty,
+      packagingCost: '1,5',
+      otherCosts: '2',
+      outputs: {
+        'so-1': {
+          goodQuantity: '7,5',
+          abnormalLossQuantity: '0,5',
+          wasteQuantity: '1',
+          notes: 'Queimou',
+        },
+      },
+    };
+    expect(buildAllocationPreviewInput(values, outputs)).toEqual({
+      packagingCost: 1.5,
+      otherCosts: 2,
+      outputs: [
+        {
+          sheetOutputId: 'so-1',
+          goodQuantity: 7.5,
+          abnormalLossQuantity: 0.5,
+          wasteQuantity: 1,
+        },
+      ],
+    });
+  });
+
+  it('detecta mudança no snapshot das saídas', () => {
+    const base = orderFixture();
+    expect(outputSnapshotSignature(base)).toBe(outputSnapshotSignature(base));
+    expect(outputSnapshotSignature(base)).not.toBe(
+      outputSnapshotSignature({
+        ...base,
+        outputs: [outputFixture({ plannedQuantity: 9 })],
+      }),
+    );
+    expect(outputSnapshotSignature(base)).not.toBe(
+      outputSnapshotSignature({ ...base, id: 'o2' }),
+    );
+  });
+
+  it('codifica payload de fechamento por saídas com notas e zero válido', () => {
+    const outputs = [outputFixture({ goodQuantity: 0 })];
+    expect(
+      buildOutputsPayload(outputs, {
+        'so-1': {
+          goodQuantity: '0',
+          abnormalLossQuantity: '0',
+          wasteQuantity: '0',
+          notes: ' motivo ',
+        },
+      }),
+    ).toEqual([
+      { sheetOutputId: 'so-1', goodQuantity: 0, notes: 'motivo' },
+    ]);
+    expect(
+      validateOutputValues(outputs, {
+        'so-1': {
+          goodQuantity: '0',
+          abnormalLossQuantity: '0',
+          wasteQuantity: '0',
+          notes: '',
+        },
+      }).general,
+    ).toBe(
+      'Informe ao menos uma quantidade boa produzida; se houve perda total, cancele o lote e registre a perda.',
+    );
   });
 });

@@ -125,6 +125,34 @@ export interface ConsumptionPreview {
   hasInsufficientStock: boolean;
 }
 
+export interface CloseAllocationPreviewOutput {
+  sheetOutputId: string;
+  itemId: string;
+  itemName: string;
+  unit: Unit;
+  isPrimary: boolean;
+  isByproduct: boolean;
+  plannedQuantity: number;
+  goodQuantity: number;
+  abnormalQuantity: number;
+  wasteQuantity: number;
+  allocatedCost: number;
+  abnormalLossCost: number;
+  wasteCost: number;
+  unitCost: number;
+  goodCost: number;
+}
+
+export interface CloseAllocationPreview {
+  outputs: CloseAllocationPreviewOutput[];
+  totalCost: number;
+  costComplete: boolean;
+  missingPrices: string[];
+  abnormalLossCost: number;
+  wasteCost: number;
+  totalAllocated: number;
+}
+
 /** Saída planejada/real do lote (snapshot da revisão). */
 export interface ProductionOutputDetail {
   id: string;

@@ -107,7 +107,24 @@ const detail: ProductionOrderDetail = {
     leftoverPolicy: 'ALL_TO_PORTIONS',
     approvedAt: '2026-12-01T00:00:00.000Z',
   },
-  consumptions: [],
+  consumptions: [
+    {
+      id: 'c1',
+      ingredientId: 'ing-1',
+      ingredientName: 'Farinha',
+      ingredientUnit: 'KG',
+      sourceLot: null,
+      quantity: 1,
+      unit: 'KG',
+      quantityInIngredientUnit: 1,
+      unitPrice: null,
+      priceValidFrom: null,
+      priceMissing: true,
+      fromPlan: true,
+      lineCost: null,
+      notes: null,
+    },
+  ],
   controls: [],
   summary: {
     plannedWeight: 3.6,
@@ -125,7 +142,7 @@ const detail: ProductionOrderDetail = {
     leftoverValue: 4,
     costTotal: 40,
     costComplete: false,
-    missingPrices: ['Farinha'],
+    missingPrices: ['ing-1'],
     costPerPortion: 1.82,
   },
 };
@@ -166,7 +183,10 @@ describe('ProducaoDetalhePage', () => {
     expect(screen.getByText('-2')).toBeInTheDocument();
     expect(screen.getByText('Descartado')).toBeInTheDocument();
     expect(screen.getByText('Tudo em porções')).toBeInTheDocument();
-    expect(screen.getByText(/Custo incompleto/)).toBeInTheDocument();
+    expect(screen.getByText(/Custo incompleto/)).toHaveTextContent(
+      'Sem preço: Farinha',
+    );
+    expect(screen.queryByText(/ing-1/)).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Editar planejamento' }),
     ).toBeInTheDocument();

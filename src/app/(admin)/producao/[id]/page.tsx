@@ -112,6 +112,9 @@ export default function ProducaoDetalhePage() {
     (loss) => loss.kind === 'ABNORMAL_LOSS',
   );
   const wasteLosses = losses.filter((loss) => loss.kind === 'WASTE');
+  const missingPriceNames = order.consumptions
+    .filter((consumption) => consumption.priceMissing)
+    .map((consumption) => consumption.ingredientName);
 
   const handleCancel = async () => {
     setCancelError(null);
@@ -227,8 +230,8 @@ export default function ProducaoDetalhePage() {
         {order.summary.costComplete === false ? (
           <p role="status" className="mb-3 text-sm text-amber-600">
             Custo incompleto — há insumos sem preço.
-            {order.summary.missingPrices.length > 0
-              ? ` Sem preço: ${order.summary.missingPrices.join(', ')}`
+            {missingPriceNames.length > 0
+              ? ` Sem preço: ${missingPriceNames.join(', ')}`
               : ''}
           </p>
         ) : (

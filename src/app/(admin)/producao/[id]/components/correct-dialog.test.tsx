@@ -123,6 +123,7 @@ describe('CorrectDialog', () => {
 describe('CorrectDialog — saídas', () => {
   const closedWithOutputs: ProductionOrderDetail = {
     ...order,
+    rejectedPortions: 2,
     outputs: [
       {
         id: 'po-1',
@@ -172,10 +173,14 @@ describe('CorrectDialog — saídas', () => {
     await user.clear(good);
     await user.type(good, '8');
     await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(
+      screen.getByLabelText('Porções rejeitadas'),
+    ).toHaveValue('2');
     expect(mockCorrect).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'o1',
         version: 4,
+        rejectedPortions: 2,
         outputs: [
           {
             sheetOutputId: 'so-1',
@@ -187,6 +192,131 @@ describe('CorrectDialog — saídas', () => {
       }),
     );
     expect(mockCorrect.mock.calls[0][0]).not.toHaveProperty('actualWeight');
+  });
+
+  it('envia porções rejeitadas ajustadas na correção por saída', async () => {
+    mockCorrect.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(
+      <CorrectDialog
+        order={{ ...closedWithOutputs, rejectedPortions: 65 }}
+        open
+        onOpenChange={jest.fn()}
+      />,
+    );
+    const rejected = screen.getByLabelText('Porções rejeitadas');
+    expect(rejected).toHaveValue('65');
+    await user.clear(rejected);
+    await user.type(rejected, '20');
+    await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(mockCorrect).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'o1', version: 4, rejectedPortions: 20 }),
+    );
+  });
+
+  it('pré-preenche o motivo das perdas e o preserva ao corrigir apenas o custo', async () => {
+    mockCorrect.mockResolvedValue({});
+    const user = userEvent.setup();
+    const withLoss: ProductionOrderDetail = {
+      ...closedWithOutputs,
+      losses: [
+        {
+          id: 'loss-1',
+          productionOutputId: 'po-1',
+          itemId: 'item-1',
+          itemName: 'Arroz cozido',
+          kind: 'ABNORMAL_LOSS',
+          quantity: 0.5,
+          unit: 'KG',
+          costValue: 2,
+          reason: 'Queimou no fundo',
+          createdBy: 'u1',
+          createdAt: '2026-12-14T12:00:00.000Z',
+        },
+      ],
+    };
+    render(
+      <CorrectDialog order={withLoss} open onOpenChange={jest.fn()} />,
+    );
+    expect(
+      screen.getByLabelText('Motivo/Observações — Arroz cozido'),
+    ).toHaveValue('Queimou no fundo');
+    await user.type(screen.getByLabelText('Custo de embalagem'), '12');
+    await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(mockCorrect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'o1',
+        version: 4,
+        packagingCost: 12,
+        outputs: [
+          {
+            sheetOutputId: 'so-1',
+            goodQuantity: 7.5,
+            abnormalLossQuantity: 0.5,
+            wasteQuantity: 1,
+            notes: 'Queimou no fundo',
+          },
+        ],
+      }),
+    );
+  });
+
+  it('envia zero explícito ao limpar custos de embalagem e outros custos', async () => {
+    mockCorrect.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(
+      <CorrectDialog
+        order={{
+          ...closedWithOutputs,
+          packagingCost: 10,
+          otherCosts: 5,
+        }}
+        open
+        onOpenChange={jest.fn()}
+      />,
+    );
+    await user.clear(screen.getByLabelText('Custo de embalagem'));
+    await user.clear(screen.getByLabelText('Outros custos'));
+    await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(mockCorrect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'o1',
+        version: 4,
+        packagingCost: 0,
+        otherCosts: 0,
+      }),
+    );
+  });
+
+  it('reinicia o formulário quando as saídas do lote mudam com o diálogo aberto', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <CorrectDialog
+        order={closedWithOutputs}
+        open
+        onOpenChange={jest.fn()}
+      />,
+    );
+    const good = screen.getByLabelText('Quantidade boa (kg) — Arroz cozido');
+    await user.clear(good);
+    await user.type(good, '3');
+    expect(good).toHaveValue('3');
+
+    const updated: ProductionOrderDetail = {
+      ...closedWithOutputs,
+      outputs: [
+        {
+          ...closedWithOutputs.outputs![0],
+          goodQuantity: 6,
+        },
+      ],
+    };
+    rerender(
+      <CorrectDialog order={updated} open onOpenChange={jest.fn()} />,
+    );
+    expect(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+    ).toHaveValue('6');
   });
 
   it('bloqueia perda total sem quantidade boa', async () => {

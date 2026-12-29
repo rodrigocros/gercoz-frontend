@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import {
+  useAllocationPreview,
   useCloseProductionOrder,
   useConsumptionPreview,
 } from '@/hooks/use-production';
 import {
+  buildAllocationPreviewInput,
   buildCloseLotInput,
   initialCloseLotValues,
   outputKey,
+  outputSnapshotSignature,
   validateCloseLot,
   type CloseLotErrors,
   type OutputFieldErrors,
@@ -30,8 +33,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { Unit } from '@/types/technical-sheet';
 import type {
+  CloseAllocationPreviewOutput,
   CloseLotValues,
-  ConsumptionPreviewOutput,
+  CloseProductionOrderInput,
   OutputQuantityValues,
   ProductionOrderDetail,
   ProductionOutputDetail,
@@ -93,14 +97,16 @@ function Field({
 }
 
 const findPreviewOutput = (
-  previewOutputs: ConsumptionPreviewOutput[],
+  previewOutputs: CloseAllocationPreviewOutput[],
   output: ProductionOutputDetail,
-): ConsumptionPreviewOutput | undefined =>
+): CloseAllocationPreviewOutput | undefined =>
   previewOutputs.find(
     (item) =>
       item.sheetOutputId === (output.sheetOutputId ?? output.id) ||
       item.itemId === output.itemId,
   );
+
+const ALLOCATION_DEBOUNCE_MS = 100;
 
 export default function CloseLotDialog({
   order,
@@ -118,6 +124,10 @@ export default function CloseLotDialog({
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmDivergence, setConfirmDivergence] = useState(false);
+  const [debouncedPreviewInput, setDebouncedPreviewInput] =
+    useState<CloseProductionOrderInput | null>(null);
+
+  const snapshotSignature = outputSnapshotSignature(order);
 
   useEffect(() => {
     if (open) {
@@ -126,12 +136,43 @@ export default function CloseLotDialog({
       setError(null);
       setConfirmOpen(false);
       setConfirmDivergence(false);
+      setDebouncedPreviewInput(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, snapshotSignature]);
+
+  useEffect(() => {
+    if (open && order.status !== 'IN_PROGRESS') {
+      onOpenChange(false);
+    }
+  }, [open, order.status, onOpenChange]);
+
+  const previewInput = buildAllocationPreviewInput(values, outputs);
+  const previewInputKey = previewInput ? JSON.stringify(previewInput) : '';
+
+  useEffect(() => {
+    if (!open || !previewInputKey) {
+      setDebouncedPreviewInput(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedPreviewInput(
+        JSON.parse(previewInputKey) as CloseProductionOrderInput,
+      );
+    }, ALLOCATION_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [open, previewInputKey]);
+
+  const allocationPreview = useAllocationPreview(
+    order.id,
+    open ? debouncedPreviewInput : null,
+    open,
+  );
+  const allocation = allocationPreview.isError
+    ? undefined
+    : allocationPreview.data;
 
   const previewItems = preview.data?.items ?? [];
-  const previewOutputs = preview.data?.outputs ?? [];
   const blockedByZeroConsumption =
     preview.data !== undefined &&
     previewItems.some((item) => item.plannedQuantity > 0) &&
@@ -182,6 +223,13 @@ export default function CloseLotDialog({
     if (hasDivergence && !confirmDivergence) {
       setError('Confirme o consumo divergente do previsto para fechar o lote.');
       return;
+    }
+    if (
+      previewInput &&
+      previewInputKey !==
+        (debouncedPreviewInput ? JSON.stringify(debouncedPreviewInput) : '')
+    ) {
+      setDebouncedPreviewInput(previewInput);
     }
     setConfirmOpen(true);
   };
@@ -253,9 +301,47 @@ export default function CloseLotDialog({
                 {formatBRL(order.summary.costTotal)}
               </p>
               <p className="text-muted-foreground">
-                O custo final por saída é calculado ao fechar.
+                O custo final por saída é atualizado conforme as quantidades e
+                custos informados.
               </p>
             </div>
+          ) : null}
+
+          {allocationPreview.isLoading ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              Calculando custo final por saída...
+            </p>
+          ) : allocationPreview.isError ? (
+            <p role="status" className="text-sm text-destructive">
+              Não foi possível calcular o custo final por saída:{' '}
+              {extractApiError(allocationPreview.error)}
+            </p>
+          ) : null}
+
+          {allocation ? (
+            <section
+              aria-label="Resumo do custo final"
+              className="space-y-1 rounded-lg border p-3 text-sm"
+            >
+              <p>
+                Custo total do lote: {formatBRL(allocation.totalCost)} · Total
+                rateado: {formatBRL(allocation.totalAllocated)}
+              </p>
+              <p>
+                Perda anormal: {formatBRL(allocation.abnormalLossCost)} ·
+                Descarte: {formatBRL(allocation.wasteCost)}
+              </p>
+              {!allocation.costComplete ? (
+                <p role="status" className="text-amber-600">
+                  Custo final incompleto
+                  {allocation.missingPrices.length > 0
+                    ? `: ${allocation.missingPrices.join(', ')}`
+                    : '.'}
+                </p>
+              ) : (
+                <p className="text-emerald-700">Custo final completo</p>
+              )}
+            </section>
           ) : null}
 
           {!order.summary.costComplete ? (
@@ -314,17 +400,14 @@ export default function CloseLotDialog({
 
           <div className="space-y-3">
             <h3 className="text-sm font-semibold">Saídas do lote</h3>
-            {previewOutputs.length > 0 ? (
-              <p className="text-xs text-muted-foreground">
-                Custos estimados por saída
-              </p>
-            ) : null}
 
             {outputs.map((output) => {
               const key = outputKey(output);
               const entry = values.outputs[key] ?? emptyOutputValues();
               const fieldErrors: OutputFieldErrors = errors.outputs[key] ?? {};
-              const previewOutput = findPreviewOutput(previewOutputs, output);
+              const finalOutput = allocation
+                ? findPreviewOutput(allocation.outputs, output)
+                : undefined;
               const unit = UNIT_LABELS[output.unit];
               const good = parseDecimal(entry.goodQuantity) ?? 0;
               const abnormal = parseDecimal(entry.abnormalLossQuantity) ?? 0;
@@ -348,11 +431,29 @@ export default function CloseLotDialog({
                   <p className="text-xs text-muted-foreground">
                     Previsto: {formatQuantity(output.plannedQuantity, output.unit)}
                   </p>
-                  {previewOutput ? (
-                    <p className="text-xs text-muted-foreground">
-                      Custo: {formatBRL(previewOutput.estimatedCost)} ·{' '}
-                      {formatBRL(previewOutput.estimatedUnitCost)} / {unit}
-                    </p>
+                  {finalOutput ? (
+                    <div
+                      aria-label={`Custo final — ${output.itemName}`}
+                      className="space-y-1 rounded-md border p-2 text-xs"
+                    >
+                      <p className="font-medium">
+                        Custo final (boa): {formatBRL(finalOutput.goodCost)} ·{' '}
+                        {formatBRL(finalOutput.unitCost)} / {unit}
+                      </p>
+                      <p>
+                        Perda anormal:{' '}
+                        {formatQuantity(
+                          finalOutput.abnormalQuantity,
+                          output.unit,
+                        )}{' '}
+                        · {formatBRL(finalOutput.abnormalLossCost)}
+                      </p>
+                      <p>
+                        Descarte:{' '}
+                        {formatQuantity(finalOutput.wasteQuantity, output.unit)}{' '}
+                        · {formatBRL(finalOutput.wasteCost)}
+                      </p>
+                    </div>
                   ) : null}
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -469,7 +570,45 @@ export default function CloseLotDialog({
       <ConfirmDialog
         open={confirmOpen}
         title="Fechar lote?"
-        description="O lote não poderá mais receber consumo."
+        description={
+          <span className="block space-y-2">
+            <span className="block">
+              O lote não poderá mais receber consumo.
+            </span>
+            {allocation ? (
+              <span
+                aria-label="Resumo de custos do fechamento"
+                className="block space-y-1 text-xs"
+              >
+                <span className="block">
+                  Custo total: {formatBRL(allocation.totalCost)} · Total
+                  rateado: {formatBRL(allocation.totalAllocated)}
+                </span>
+                <span className="block">
+                  Perda anormal: {formatBRL(allocation.abnormalLossCost)} ·
+                  Descarte: {formatBRL(allocation.wasteCost)}
+                </span>
+                {allocation.outputs.map((output) => (
+                  <span key={output.sheetOutputId} className="block">
+                    {output.itemName}: boa {formatBRL(output.goodCost)} ·{' '}
+                    {formatBRL(output.unitCost)} /{' '}
+                    {UNIT_LABELS[output.unit]} · perda anormal{' '}
+                    {formatBRL(output.abnormalLossCost)} · descarte{' '}
+                    {formatBRL(output.wasteCost)}
+                  </span>
+                ))}
+              </span>
+            ) : allocationPreview.isError ? (
+              <span className="block text-xs text-destructive">
+                Custo final indisponível
+              </span>
+            ) : (
+              <span className="block text-xs text-muted-foreground">
+                Calculando custo final...
+              </span>
+            )}
+          </span>
+        }
         confirmLabel="Fechar"
         error={error ?? undefined}
         confirmDisabled={close.isPending}

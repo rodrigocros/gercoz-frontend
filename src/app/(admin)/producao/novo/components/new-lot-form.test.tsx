@@ -251,4 +251,114 @@ describe('NewLotForm', () => {
     expect((await screen.findAllByText('4,5 kg')).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/R\$ 45,00/).length).toBeGreaterThanOrEqual(1);
   });
+
+  it('mostra custo estimado distinto por saída nas saídas planejadas e na prévia', async () => {
+    const twoOutputsRevision = {
+      ...revisions[0],
+      outputs: [
+        revisions[0].outputs[0],
+        {
+          id: 'so-2',
+          itemId: 'item-2',
+          itemName: 'Caldo',
+          unit: 'L',
+          plannedQuantity: 1.2,
+          isPrimary: false,
+          isByproduct: true,
+          specificUnitCost: 0,
+          allocationValue: 5,
+          sortOrder: 1,
+          item: {
+            id: 'item-2',
+            name: 'Caldo',
+            unit: 'L',
+            canProduce: true,
+            canSell: true,
+            salePrice: 12,
+          },
+        },
+      ],
+    };
+    (useApprovedRevisions as jest.Mock).mockReturnValue({
+      data: [twoOutputsRevision],
+    });
+    mockPreview.mockResolvedValue({
+      targetUseful: 4.5,
+      usefulWeight: 4.5,
+      scale: 1.25,
+      yieldMode: 'FORMULATION',
+      yieldWeight: 3.6,
+      yieldUnit: 'KG',
+      standardPortion: 150,
+      portionUnit: 'G',
+      plannedPortions: 30,
+      leftover: 0,
+      leftoverValue: 0,
+      costTotal: 48,
+      costComplete: true,
+      costPerKgUseful: 10,
+      costAssignedToPortions: 48,
+      costPerPortion: 1.6,
+      packagingCost: 0,
+      otherCosts: 0,
+      purchaseNeeds: [],
+      missingPrices: [],
+      items: [],
+      outputs: [
+        {
+          sheetOutputId: 'so-1',
+          itemId: 'item-1',
+          plannedQuantity: 4.5,
+          unit: 'KG',
+          isPrimary: true,
+          isByproduct: false,
+          specificUnitCost: 0,
+          allocationValue: null,
+          sortOrder: 0,
+          estimatedCost: 36,
+          estimatedUnitCost: 8,
+        },
+        {
+          sheetOutputId: 'so-2',
+          itemId: 'item-2',
+          plannedQuantity: 1.5,
+          unit: 'L',
+          isPrimary: false,
+          isByproduct: true,
+          specificUnitCost: 0,
+          allocationValue: 5,
+          sortOrder: 1,
+          estimatedCost: 12,
+          estimatedUnitCost: 8,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<NewLotForm />);
+    await user.click(screen.getByRole('combobox', { name: 'Revisão aprovada' }));
+    await user.click(
+      await screen.findByRole('option', {
+        name: 'PROT-001 · Peito de frango — rev. 1',
+      }),
+    );
+    await user.type(screen.getByLabelText('Porções'), '30');
+    await user.click(
+      screen.getByRole('button', { name: 'Calcular consumo previsto' }),
+    );
+    expect(
+      (
+        await screen.findAllByText(
+          'Custo estimado: R$ 36,00 · R$ 8,00 / kg',
+        )
+      ).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      (
+        await screen.findAllByText(
+          'Custo estimado: R$ 12,00 · R$ 8,00 / l',
+        )
+      ).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('Caldo').length).toBeGreaterThanOrEqual(2);
+  });
 });

@@ -4,6 +4,7 @@ import { ReactNode } from 'react';
 import {
   useAddConsumption,
   useAddControl,
+  useAllocationPreview,
   useApprovedRevisions,
   useCalculateProductionPreview,
   useCancelProductionOrder,
@@ -68,6 +69,21 @@ describe('use-production (leitura)', () => {
     renderHook(() => useApprovedRevisions(), { wrapper });
     await waitFor(() =>
       expect(api.get).toHaveBeenCalledWith('/technical-sheets/revisions/approved'),
+    );
+  });
+
+  it('calcula a prévia de rateio do fechamento por saídas', async () => {
+    (api.post as jest.Mock).mockResolvedValueOnce({ data: { outputs: [] } });
+    const input = {
+      packagingCost: 10,
+      outputs: [{ sheetOutputId: 'so-1', goodQuantity: 8 }],
+    };
+    renderHook(() => useAllocationPreview('o1', input), { wrapper });
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/production/orders/o1/allocation-preview',
+        input,
+      ),
     );
   });
 });

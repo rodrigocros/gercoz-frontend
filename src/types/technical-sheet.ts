@@ -104,6 +104,9 @@ export interface SheetOutput {
   isByproduct: boolean;
   specificUnitCost: number;
   allocationValue: number | null;
+  salePrice?: number | null;
+  estimatedCost?: number | null;
+  estimatedUnitCost?: number | null;
   sortOrder: number;
   notes: string | null;
   item?: SheetOutputItem | null;
@@ -214,6 +217,9 @@ export interface SheetTotalsOutput {
   isByproduct: boolean;
   specificUnitCost: number;
   allocationValue: number | null;
+  salePrice?: number | null;
+  estimatedCost?: number;
+  estimatedUnitCost?: number;
   sortOrder: number;
 }
 

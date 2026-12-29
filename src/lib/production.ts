@@ -649,23 +649,39 @@ export const outputKey = (
 const formatOutputQuantityInput = (
   value: number | null | undefined,
 ): string => {
-  if (value === null || value === undefined || value === 0) return '';
+  if (value === null || value === undefined) return '';
   return String(value).replace('.', ',');
 };
 
 const formatDecimalInputValue = (value: number | null): string =>
   value === null ? '' : String(value).replace('.', ',');
 
+const outputLossNotes = (
+  order: Pick<ProductionOrderDetail, 'losses'>,
+  output: ProductionOutputDetail,
+): string => {
+  const reasons: string[] = [];
+  for (const loss of order.losses ?? []) {
+    const matchesOutput =
+      loss.productionOutputId === output.id ||
+      (loss.productionOutputId === null && loss.itemId === output.itemId);
+    if (!matchesOutput) continue;
+    const reason = loss.reason?.trim();
+    if (reason && !reasons.includes(reason)) reasons.push(reason);
+  }
+  return reasons.join('; ');
+};
+
 const initialOutputValues = (
-  outputs: ProductionOutputDetail[],
+  order: Pick<ProductionOrderDetail, 'outputs' | 'losses'>,
 ): OutputValues => {
   const values: OutputValues = {};
-  for (const output of outputs) {
+  for (const output of order.outputs ?? []) {
     values[outputKey(output)] = {
       goodQuantity: formatOutputQuantityInput(output.goodQuantity),
       abnormalLossQuantity: formatOutputQuantityInput(output.abnormalQuantity),
       wasteQuantity: formatOutputQuantityInput(output.wasteQuantity),
-      notes: '',
+      notes: outputLossNotes(order, output),
     };
   }
   return values;
@@ -674,7 +690,7 @@ const initialOutputValues = (
 export const initialCloseLotValues = (
   order: ProductionOrderDetail,
 ): CloseLotValues => ({
-  outputs: initialOutputValues(order.outputs ?? []),
+  outputs: initialOutputValues(order),
   leftoverDestination: order.leftoverDestination ?? '',
   packagingCost: formatDecimalInputValue(order.packagingCost),
   otherCosts: formatDecimalInputValue(order.otherCosts),
@@ -683,7 +699,30 @@ export const initialCloseLotValues = (
 
 export const initialOutputValuesForOrder = (
   order: ProductionOrderDetail,
-): OutputValues => initialOutputValues(order.outputs ?? []);
+): OutputValues => initialOutputValues(order);
+
+export const outputSnapshotSignature = (
+  order: Pick<ProductionOrderDetail, 'id' | 'outputs'>,
+): string => {
+  const outputs = [...(order.outputs ?? [])]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
+    .map((output) =>
+      [
+        output.id,
+        output.sheetOutputId ?? '',
+        output.itemId,
+        output.plannedQuantity,
+        output.sortOrder,
+        output.isPrimary ? 1 : 0,
+        output.isByproduct ? 1 : 0,
+        output.goodQuantity ?? '',
+        output.abnormalQuantity,
+        output.wasteQuantity,
+      ].join(':'),
+    )
+    .join('|');
+  return `${order.id}#${outputs}`;
+};
 
 export type OutputFieldErrors = Partial<
   Record<'goodQuantity' | 'abnormalLossQuantity' | 'wasteQuantity', string>
@@ -765,6 +804,7 @@ export const validateOutputValues = (
 export interface CloseLotErrors extends OutputValuesErrors {
   packagingCost?: string;
   otherCosts?: string;
+  rejectedPortions?: string;
 }
 
 const validateCostFields = (
@@ -838,6 +878,43 @@ export const buildCloseLotInput = (
   return input;
 };
 
+export const buildAllocationPreviewInput = (
+  values: CloseLotValues,
+  outputs: ProductionOutputDetail[],
+): CloseProductionOrderInput | null => {
+  if (outputs.length === 0) return null;
+  const outputErrors = validateOutputValues(outputs, values.outputs);
+  const costErrors = validateCostFields(values);
+  if (
+    outputErrors.general ||
+    Object.keys(outputErrors.outputs).length > 0 ||
+    Object.keys(costErrors).length > 0
+  ) {
+    return null;
+  }
+  const payloadOutputs = buildOutputsPayload(outputs, values.outputs).map(
+    (output) => {
+      const entry: CloseProductionOutputInput = {
+        sheetOutputId: output.sheetOutputId,
+        goodQuantity: output.goodQuantity,
+      };
+      if (output.abnormalLossQuantity !== undefined) {
+        entry.abnormalLossQuantity = output.abnormalLossQuantity;
+      }
+      if (output.wasteQuantity !== undefined) {
+        entry.wasteQuantity = output.wasteQuantity;
+      }
+      return entry;
+    },
+  );
+  const input: CloseProductionOrderInput = { outputs: payloadOutputs };
+  const packaging = parseDecimal(values.packagingCost);
+  if (packaging !== undefined) input.packagingCost = packaging;
+  const other = parseDecimal(values.otherCosts);
+  if (other !== undefined) input.otherCosts = other;
+  return input;
+};
+
 export const validateCorrectWithOutputs = (
   values: CorrectValues,
   outputValues: OutputValues,
@@ -847,6 +924,12 @@ export const validateCorrectWithOutputs = (
     ...validateOutputValues(outputs, outputValues),
     ...validateCostFields(values),
   };
+  const rejectedText = values.rejectedPortions.trim();
+  const rejected = parseInteger(values.rejectedPortions);
+  if (rejectedText && (rejected === undefined || rejected < 0)) {
+    errors.rejectedPortions =
+      'Porções rejeitadas devem ser um inteiro maior ou igual a zero';
+  }
   const batches = parseInteger(values.batches);
   if (values.batches.trim() && (batches === undefined || batches <= 0)) {
     errors.batches = 'Bateladas devem ser um inteiro maior que zero';
@@ -855,7 +938,8 @@ export const validateCorrectWithOutputs = (
 };
 
 export const buildCorrectWithOutputsInput = (
-  order: Pick<ProductionOrderDetail, 'version' | 'outputs'>,
+  order: Pick<ProductionOrderDetail, 'version' | 'outputs'> &
+    Partial<Pick<ProductionOrderDetail, 'packagingCost' | 'otherCosts'>>,
   values: CorrectValues,
   outputValues: OutputValues,
 ): CorrectProductionOrderInput => {
@@ -865,13 +949,24 @@ export const buildCorrectWithOutputsInput = (
     outputs: buildOutputsPayload(outputs, outputValues),
   };
 
-  if (values.packagingCost.trim()) {
-    const packaging = parseDecimal(values.packagingCost);
+  const packagingText = values.packagingCost.trim();
+  if (packagingText) {
+    const packaging = parseDecimal(packagingText);
     if (packaging !== undefined) input.packagingCost = packaging;
+  } else if (order.packagingCost) {
+    input.packagingCost = 0;
   }
-  if (values.otherCosts.trim()) {
-    const other = parseDecimal(values.otherCosts);
+  const otherText = values.otherCosts.trim();
+  if (otherText) {
+    const other = parseDecimal(otherText);
     if (other !== undefined) input.otherCosts = other;
+  } else if (order.otherCosts) {
+    input.otherCosts = 0;
+  }
+  const rejectedText = values.rejectedPortions.trim();
+  if (rejectedText) {
+    const rejected = parseInteger(rejectedText);
+    if (rejected !== undefined) input.rejectedPortions = rejected;
   }
   if (values.notes.trim()) input.notes = values.notes.trim();
   if (values.leftoverDestination.trim()) {

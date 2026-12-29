@@ -8,6 +8,7 @@ import {
   calculatedLeftover,
   initialOutputValuesForOrder,
   outputKey,
+  outputSnapshotSignature,
   validateCorrect,
   validateCorrectWithOutputs,
   type OutputFieldErrors,
@@ -131,6 +132,8 @@ export default function CorrectDialog({
   const [errors, setErrors] = useState<CorrectErrors>({});
   const [error, setError] = useState<string | null>(null);
 
+  const snapshotSignature = outputSnapshotSignature(order);
+
   useEffect(() => {
     if (open) {
       setValues(initialValues(order));
@@ -139,7 +142,7 @@ export default function CorrectDialog({
       setError(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, snapshotSignature]);
 
   const updateField = (field: keyof CorrectValues, value: string) => {
     setValues((prev) => ({ ...prev, [field]: value }));
@@ -214,6 +217,7 @@ export default function CorrectDialog({
         Boolean(nextErrors.general) ||
         Boolean(nextErrors.packagingCost) ||
         Boolean(nextErrors.otherCosts) ||
+        Boolean(nextErrors.rejectedPortions) ||
         Boolean(nextErrors.batches) ||
         Object.keys(nextErrors.outputs).length > 0;
       if (hasErrors) return;
@@ -356,14 +360,6 @@ export default function CorrectDialog({
                 error={errors.actualPortions}
               />
               <Field
-                id="correct-rejected"
-                label="Porções rejeitadas"
-                inputMode="numeric"
-                value={values.rejectedPortions}
-                onChange={(v) => updateField('rejectedPortions', v)}
-                error={errors.rejectedPortions}
-              />
-              <Field
                 id="correct-leftover"
                 label="Sobra calculada"
                 value={
@@ -377,6 +373,14 @@ export default function CorrectDialog({
               />
             </>
           ) : null}
+          <Field
+            id="correct-rejected"
+            label="Porções rejeitadas"
+            inputMode="numeric"
+            value={values.rejectedPortions}
+            onChange={(v) => updateField('rejectedPortions', v)}
+            error={errors.rejectedPortions}
+          />
           <Field
             id="correct-leftover-destination"
             label="Destino da sobra"

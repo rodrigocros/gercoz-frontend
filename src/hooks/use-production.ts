@@ -4,6 +4,7 @@ import { downloadBlob } from '@/lib/download';
 import { invalidateInventoryQueries } from '@/lib/invalidation';
 import type {
   ApprovedRevisionOption,
+  CloseAllocationPreview,
   CloseProductionOrderInput,
   ConsumptionInput,
   ConsumptionPreview,
@@ -182,6 +183,21 @@ export const useCloseProductionOrder = () => {
     onSuccess: () => invalidateProduction(qc),
   });
 };
+
+export const useAllocationPreview = (
+  id: string,
+  input: CloseProductionOrderInput | null,
+  enabled = true,
+) =>
+  useQuery<CloseAllocationPreview>({
+    queryKey: ['production', 'orders', id, 'allocation-preview', input],
+    queryFn: () =>
+      api
+        .post(`/production/orders/${id}/allocation-preview`, input)
+        .then((r) => r.data),
+    enabled: !!id && enabled && input !== null,
+    retry: false,
+  });
 
 export const useCorrectProductionOrder = () => {
   const qc = useQueryClient();

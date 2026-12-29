@@ -272,37 +272,58 @@ export default function NewLotForm() {
         <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
           <h2 className="font-medium">Saídas planejadas</h2>
           <ul className="space-y-2">
-            {plannedOutputs.map((output) => (
-              <li
-                key={output.id}
-                className="flex flex-wrap items-center justify-between gap-2"
-              >
-                <span className="font-medium">
-                  {output.item?.name ?? output.itemId}
-                </span>
-                <span className="flex flex-wrap items-center gap-2">
-                  {output.isPrimary ? (
-                    <span className="text-xs text-muted-foreground">
-                      Principal
-                    </span>
-                  ) : null}
-                  {output.isByproduct ? (
-                    <span className="text-xs text-muted-foreground">
-                      Subproduto
-                    </span>
-                  ) : null}
-                  <span>
-                    {formatQuantity(output.plannedQuantity, output.unit)}
+            {plannedOutputs.map((output) => {
+              const previewOutput = previewResult?.outputs?.find(
+                (item) =>
+                  item.sheetOutputId === output.id ||
+                  item.itemId === output.itemId,
+              );
+              const estimatedCost =
+                previewOutput?.estimatedCost ?? output.estimatedCost;
+              const estimatedUnitCost =
+                previewOutput?.estimatedUnitCost ?? output.estimatedUnitCost;
+              return (
+                <li
+                  key={output.id}
+                  className="flex flex-wrap items-center justify-between gap-2"
+                >
+                  <span className="font-medium">
+                    {output.item?.name ?? output.itemId}
                   </span>
-                  {output.specificUnitCost > 0 ? (
-                    <span className="text-xs text-muted-foreground">
-                      Custo específico:{' '}
-                      {formatBRL(output.specificUnitCost)}
+                  <span className="flex flex-wrap items-center gap-2">
+                    {output.isPrimary ? (
+                      <span className="text-xs text-muted-foreground">
+                        Principal
+                      </span>
+                    ) : null}
+                    {output.isByproduct ? (
+                      <span className="text-xs text-muted-foreground">
+                        Subproduto
+                      </span>
+                    ) : null}
+                    <span>
+                      {formatQuantity(output.plannedQuantity, output.unit)}
                     </span>
-                  ) : null}
-                </span>
-              </li>
-            ))}
+                    {output.specificUnitCost > 0 ? (
+                      <span className="text-xs text-muted-foreground">
+                        Custo específico:{' '}
+                        {formatBRL(output.specificUnitCost)}
+                      </span>
+                    ) : null}
+                    {estimatedCost !== undefined &&
+                    estimatedCost !== null ? (
+                      <span className="text-xs text-muted-foreground">
+                        Custo estimado: {formatBRL(estimatedCost)}
+                        {estimatedUnitCost !== undefined &&
+                        estimatedUnitCost !== null
+                          ? ` · ${formatBRL(estimatedUnitCost)} / ${output.unit.toLowerCase()}`
+                          : ''}
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}
@@ -385,13 +406,23 @@ export default function NewLotForm() {
                   return (
                     <li
                       key={output.sheetOutputId}
-                      className="flex items-center justify-between gap-2"
+                      className="flex flex-wrap items-center justify-between gap-2"
                     >
                       <span>
                         {reference?.item?.name ?? output.itemId}
                       </span>
-                      <span>
-                        {formatQuantity(output.plannedQuantity, output.unit)}
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span>
+                          {formatQuantity(output.plannedQuantity, output.unit)}
+                        </span>
+                        {output.estimatedCost !== undefined ? (
+                          <span className="text-xs text-muted-foreground">
+                            Custo estimado: {formatBRL(output.estimatedCost)}
+                            {output.estimatedUnitCost !== undefined
+                              ? ` · ${formatBRL(output.estimatedUnitCost)} / ${output.unit.toLowerCase()}`
+                              : ''}
+                          </span>
+                        ) : null}
                       </span>
                     </li>
                   );

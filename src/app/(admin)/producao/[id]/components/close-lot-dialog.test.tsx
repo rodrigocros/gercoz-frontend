@@ -1,21 +1,25 @@
 import userEvent from '@testing-library/user-event';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import CloseLotDialog from './close-lot-dialog';
 import {
+  useAllocationPreview,
   useCloseProductionOrder,
   useConsumptionPreview,
 } from '@/hooks/use-production';
 import type {
+  CloseAllocationPreview,
   ConsumptionPreview,
   ProductionOrderDetail,
 } from '@/types/production';
 
 jest.mock('@/hooks/use-production', () => ({
+  useAllocationPreview: jest.fn(),
   useCloseProductionOrder: jest.fn(),
   useConsumptionPreview: jest.fn(),
 }));
 
 const mockClose = jest.fn();
+const mockAllocationPreview = useAllocationPreview as jest.Mock;
 
 const order: ProductionOrderDetail = {
   id: 'o1',
@@ -195,6 +199,74 @@ const previewOf = (
   ...overrides,
 });
 
+const round2 = (value: number): number =>
+  Math.round((value + Number.EPSILON) * 100) / 100;
+
+const allocationPreviewOf = (
+  overrides: Partial<CloseAllocationPreview> = {},
+): CloseAllocationPreview => ({
+  outputs: [
+    {
+      sheetOutputId: 'so-1',
+      itemId: 'item-1',
+      itemName: 'Arroz cozido',
+      unit: 'KG',
+      isPrimary: true,
+      isByproduct: false,
+      plannedQuantity: 8,
+      goodQuantity: 7.5,
+      abnormalQuantity: 0.5,
+      wasteQuantity: 1,
+      allocatedCost: 36,
+      abnormalLossCost: 2,
+      wasteCost: 4,
+      unitCost: 4,
+      goodCost: 30,
+    },
+    {
+      sheetOutputId: 'so-2',
+      itemId: 'item-2',
+      itemName: 'Caldo',
+      unit: 'L',
+      isPrimary: false,
+      isByproduct: true,
+      plannedQuantity: 2,
+      goodQuantity: 2,
+      abnormalQuantity: 0,
+      wasteQuantity: 0,
+      allocatedCost: 8,
+      abnormalLossCost: 0,
+      wasteCost: 0,
+      unitCost: 4,
+      goodCost: 8,
+    },
+  ],
+  totalCost: 44,
+  costComplete: true,
+  missingPrices: [],
+  abnormalLossCost: 2,
+  wasteCost: 4,
+  totalAllocated: 44,
+  ...overrides,
+});
+
+const allocationPreviewHook = (
+  overrides: Partial<
+    Omit<ReturnType<typeof useAllocationPreview>, 'error'> & {
+      isLoading: boolean;
+      isError: boolean;
+      error: unknown;
+    }
+  > = {},
+) => ({
+  data: allocationPreviewOf(),
+  isLoading: false,
+  isError: false,
+  error: null,
+  refetch: jest.fn(),
+  ...overrides,
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   (useCloseProductionOrder as jest.Mock).mockReturnValue({
@@ -207,29 +279,239 @@ beforeEach(() => {
     isError: false,
     refetch: jest.fn(),
   });
+  mockAllocationPreview.mockReturnValue(allocationPreviewHook());
 });
 
 describe('CloseLotDialog', () => {
-  it('mostra campos por saída na unidade do SKU e custos estimados do backend', () => {
+  it('mostra campos por saída na unidade do SKU e custo final por saída', () => {
     render(<CloseLotDialog order={order} open onOpenChange={jest.fn()} />);
     expect(
       screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
-    ).toBeInTheDocument();
+    ).toHaveValue('');
     expect(
       screen.getByLabelText('Perda anormal (kg) — Arroz cozido'),
-    ).toBeInTheDocument();
+    ).toHaveValue('0');
     expect(
       screen.getByLabelText('Descarte (kg) — Arroz cozido'),
-    ).toBeInTheDocument();
+    ).toHaveValue('0');
     expect(
       screen.getByLabelText('Motivo/Observações — Arroz cozido'),
     ).toBeInTheDocument();
     expect(
       screen.getByLabelText('Quantidade boa (l) — Caldo'),
     ).toBeInTheDocument();
-    expect(screen.getByText(/R\$ 32,00/)).toBeInTheDocument();
-    expect(screen.getAllByText(/R\$ 4,00/)).toHaveLength(2);
-    expect(screen.getByText(/estimado/i)).toBeInTheDocument();
+    expect(
+      screen.getByText('Custo final (boa): R$ 30,00 · R$ 4,00 / kg'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Custo final (boa): R$ 8,00 · R$ 4,00 / l'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Perda anormal: 0,5 kg · R$ 2,00'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Descarte: 1 kg · R$ 4,00'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Custo total do lote/)).toHaveTextContent(
+      'R$ 44,00',
+    );
+  });
+
+  it('atualiza o custo final por saída ao editar quantidades e custos', async () => {
+    mockAllocationPreview.mockImplementation((_id, input) => {
+      if (!input) {
+        return allocationPreviewHook({ data: undefined });
+      }
+      const packaging = input.packagingCost ?? 0;
+      const other = input.otherCosts ?? 0;
+      const [first, second] = input.outputs;
+      const good1 = round2(first.goodQuantity * 4 + packaging);
+      const good2 = round2(second.goodQuantity * 4);
+      const abnormal1 = round2((first.abnormalLossQuantity ?? 0) * 4);
+      const waste1 = round2((first.wasteQuantity ?? 0) * 4);
+      return allocationPreviewHook({
+        data: allocationPreviewOf({
+          outputs: [
+            {
+              ...allocationPreviewOf().outputs[0],
+              goodQuantity: first.goodQuantity,
+              abnormalQuantity: first.abnormalLossQuantity ?? 0,
+              wasteQuantity: first.wasteQuantity ?? 0,
+              goodCost: good1,
+              unitCost: good1 / first.goodQuantity,
+              abnormalLossCost: abnormal1,
+              wasteCost: waste1,
+              allocatedCost: round2(good1 + abnormal1 + waste1),
+            },
+            {
+              ...allocationPreviewOf().outputs[1],
+              goodQuantity: second.goodQuantity,
+              goodCost: good2,
+              unitCost: good2 / second.goodQuantity,
+            },
+          ],
+          totalCost: round2(40 + packaging + other),
+          totalAllocated: round2(good1 + good2 + abnormal1 + waste1),
+          abnormalLossCost: abnormal1,
+          wasteCost: waste1,
+        }),
+      });
+    });
+    const user = userEvent.setup();
+    render(<CloseLotDialog order={order} open onOpenChange={jest.fn()} />);
+
+    await user.type(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+      '7,5',
+    );
+    const abnormal = screen.getByLabelText(
+      'Perda anormal (kg) — Arroz cozido',
+    );
+    await user.clear(abnormal);
+    await user.type(abnormal, '0,5');
+    const waste = screen.getByLabelText('Descarte (kg) — Arroz cozido');
+    await user.clear(waste);
+    await user.type(waste, '1');
+    await user.type(
+      screen.getByLabelText('Quantidade boa (l) — Caldo'),
+      '2',
+    );
+
+    await waitFor(
+      () =>
+        expect(mockAllocationPreview).toHaveBeenCalledWith(
+          'o1',
+          {
+            outputs: [
+              {
+                sheetOutputId: 'so-1',
+                goodQuantity: 7.5,
+                abnormalLossQuantity: 0.5,
+                wasteQuantity: 1,
+              },
+              { sheetOutputId: 'so-2', goodQuantity: 2 },
+            ],
+          },
+          true,
+        ),
+      { timeout: 1500 },
+    );
+    expect(
+      await screen.findByText('Custo final (boa): R$ 30,00 · R$ 4,00 / kg'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Perda anormal: 0,5 kg · R$ 2,00'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Descarte: 1 kg · R$ 4,00'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Custo final (boa): R$ 8,00 · R$ 4,00 / l'),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Custo de embalagem'), '1,5');
+    await waitFor(
+      () =>
+        expect(mockAllocationPreview).toHaveBeenCalledWith(
+          'o1',
+          expect.objectContaining({ packagingCost: 1.5 }),
+          true,
+        ),
+      { timeout: 1500 },
+    );
+    expect(
+      await screen.findByText(
+        'Custo final (boa): R$ 31,50 · R$ 4,20 / kg',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Custo total do lote/)).toHaveTextContent(
+      'R$ 41,50',
+    );
+
+    await user.type(screen.getByLabelText('Outros custos'), '2');
+    await waitFor(
+      () =>
+        expect(mockAllocationPreview).toHaveBeenCalledWith(
+          'o1',
+          expect.objectContaining({ otherCosts: 2 }),
+          true,
+        ),
+      { timeout: 1500 },
+    );
+    await waitFor(
+      () =>
+        expect(screen.getByText(/Custo total do lote/)).toHaveTextContent(
+          'R$ 43,50',
+        ),
+      { timeout: 1500 },
+    );
+
+    const good2 = screen.getByLabelText('Quantidade boa (l) — Caldo');
+    await user.clear(good2);
+    await user.type(good2, '3');
+    await waitFor(
+      () =>
+        expect(mockAllocationPreview).toHaveBeenCalledWith(
+          'o1',
+          expect.objectContaining({
+            outputs: expect.arrayContaining([
+              { sheetOutputId: 'so-2', goodQuantity: 3 },
+            ]),
+          }),
+          true,
+        ),
+      { timeout: 1500 },
+    );
+    expect(
+      await screen.findByText('Custo final (boa): R$ 12,00 · R$ 4,00 / l'),
+    ).toBeInTheDocument();
+  });
+
+  it('mostra o resumo de custos final na confirmação de fechamento', async () => {
+    mockClose.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<CloseLotDialog order={order} open onOpenChange={jest.fn()} />);
+    await user.type(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+      '7,5',
+    );
+    await user.type(
+      screen.getByLabelText('Quantidade boa (l) — Caldo'),
+      '2',
+    );
+    await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    expect(
+      await screen.findByText(/Custo total: R\$ 44,00/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Arroz cozido: boa R\$ 30,00 · R\$ 4,00 \/ kg · perda anormal R\$ 2,00 · descarte R\$ 4,00/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText(
+        /Perda anormal: R\$ 2,00 · Descarte: R\$ 4,00/,
+      ).length,
+    ).toBeGreaterThanOrEqual(2);
+  });
+
+  it('exibe fallback quando a prévia de rateio falha', () => {
+    mockAllocationPreview.mockReturnValue(
+      allocationPreviewHook({
+        data: undefined,
+        isError: true,
+        error: { response: { data: { message: 'Falha no rateio' } } },
+      }),
+    );
+    render(<CloseLotDialog order={order} open onOpenChange={jest.fn()} />);
+    expect(
+      screen.getByText(
+        /Não foi possível calcular o custo final por saída: Falha no rateio/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Custo final \(boa\)/),
+    ).not.toBeInTheDocument();
   });
 
   it('fecha com 2 saídas enviando outputs[] e segrega perda e descarte', async () => {
@@ -244,14 +526,14 @@ describe('CloseLotDialog', () => {
       screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
       '7,5',
     );
-    await user.type(
-      screen.getByLabelText('Perda anormal (kg) — Arroz cozido'),
-      '0,5',
+    const abnormal = screen.getByLabelText(
+      'Perda anormal (kg) — Arroz cozido',
     );
-    await user.type(
-      screen.getByLabelText('Descarte (kg) — Arroz cozido'),
-      '1',
-    );
+    await user.clear(abnormal);
+    await user.type(abnormal, '0,5');
+    const waste = screen.getByLabelText('Descarte (kg) — Arroz cozido');
+    await user.clear(waste);
+    await user.type(waste, '1');
     await user.type(
       screen.getByLabelText('Motivo/Observações — Arroz cozido'),
       'Queimou no fundo',
@@ -289,10 +571,11 @@ describe('CloseLotDialog', () => {
   it('bloqueia perda total sem quantidade boa e não envia requisição', async () => {
     const user = userEvent.setup();
     render(<CloseLotDialog order={order} open onOpenChange={jest.fn()} />);
-    await user.type(
-      screen.getByLabelText('Perda anormal (kg) — Arroz cozido'),
-      '8',
+    const abnormal = screen.getByLabelText(
+      'Perda anormal (kg) — Arroz cozido',
     );
+    await user.clear(abnormal);
+    await user.type(abnormal, '8');
     await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Informe ao menos uma quantidade boa produzida; se houve perda total, cancele o lote e registre a perda.',
@@ -307,10 +590,11 @@ describe('CloseLotDialog', () => {
       screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
       '8',
     );
-    await user.type(
-      screen.getByLabelText('Perda anormal (kg) — Arroz cozido'),
-      '-1',
+    const abnormal = screen.getByLabelText(
+      'Perda anormal (kg) — Arroz cozido',
     );
+    await user.clear(abnormal);
+    await user.type(abnormal, '-1');
     await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
     expect(
       screen.getByText('Perda anormal não pode ser negativa'),
@@ -407,6 +691,52 @@ describe('CloseLotDialog', () => {
     expect(onConflict).toHaveBeenCalled();
     expect(refetch).toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it('fecha o diálogo quando o lote deixa de estar em andamento', async () => {
+    const onOpenChange = jest.fn();
+    const { rerender } = render(
+      <CloseLotDialog order={order} open onOpenChange={onOpenChange} />,
+    );
+    expect(onOpenChange).not.toHaveBeenCalled();
+    rerender(
+      <CloseLotDialog
+        order={{ ...order, status: 'CLOSED' }}
+        open
+        onOpenChange={onOpenChange}
+      />,
+    );
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it('reinicia o formulário quando o lote ou o snapshot das saídas muda', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <CloseLotDialog order={order} open onOpenChange={jest.fn()} />,
+    );
+    await user.type(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+      '5',
+    );
+    expect(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+    ).toHaveValue('5');
+    rerender(
+      <CloseLotDialog
+        order={{
+          ...order,
+          outputs: [
+            { ...order.outputs![0], plannedQuantity: 9 },
+            order.outputs![1],
+          ],
+        }}
+        open
+        onOpenChange={jest.fn()}
+      />,
+    );
+    expect(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+    ).toHaveValue('');
   });
 
   it('mostra custo incompleto com insumos sem preço', () => {
