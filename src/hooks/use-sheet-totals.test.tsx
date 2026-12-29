@@ -114,4 +114,33 @@ describe('useSheetTotals', () => {
     expect(result.current.isCalculating).toBe(false);
     expect(result.current.totals?.costTotal).toBe(72);
   });
+
+  it('envia allocationMethod e outputs no preview de cálculo', async () => {
+    (api.post as jest.Mock).mockResolvedValue({ data: totals(72) });
+    const payload = {
+      allocationMethod: 'PREDEFINED_PERCENTAGE' as const,
+      outputs: [
+        {
+          itemId: 'prod-1',
+          plannedQuantity: 1,
+          unit: 'KG' as const,
+          isPrimary: true,
+          isByproduct: false,
+          specificUnitCost: 0,
+          allocationValue: 100,
+          sortOrder: 0,
+        },
+      ],
+    };
+    const { result } = renderHook(() => useSheetTotals(payload), { wrapper });
+    await act(async () => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(api.post).toHaveBeenCalledWith(
+      '/technical-sheets/calculate',
+      { revision: payload },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(result.current.totals?.costTotal).toBe(72);
+  });
 });

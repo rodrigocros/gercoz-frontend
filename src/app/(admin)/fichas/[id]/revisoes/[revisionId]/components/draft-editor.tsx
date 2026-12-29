@@ -10,8 +10,8 @@ import {
 import { useSheetTotals } from '@/hooks/use-sheet-totals';
 import { useCatalogFactors } from '@/hooks/use-yields';
 import type { DraftState } from '@/lib/sheet-payload';
-import { buildRevisionPayload, draftFromRevision, sheetFactorConflicts } from '@/lib/sheet-payload';
-import { extractApiError } from '@/lib/api-error';
+import { buildRevisionPayload, draftFromRevision, sheetFactorConflicts, sheetOutputConflicts } from '@/lib/sheet-payload';
+import { extractApiError, extractFieldErrors } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import {
   Tabs,
@@ -23,6 +23,7 @@ import FormulationTab from './formulation-tab';
 import ProcessTab from './process-tab';
 import YieldTab from './yield-tab';
 import CostsTab from './costs-tab';
+import SheetOutputsEditor from '../../../../components/sheet-outputs-editor';
 import TotalsFooter from './totals-footer';
 import SheetHeader from '../../../../components/sheet-header';
 
@@ -39,6 +40,9 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
 
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [outputFieldErrors, setOutputFieldErrors] = useState<
+    Record<string, string>
+  >({});
   const [saved, setSaved] = useState(false);
   const hydratedRevisionId = useRef<string | null>(null);
 
@@ -92,17 +96,24 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
     [draft, factors],
   );
 
+  const outputConflicts = useMemo(
+    () => (draft ? sheetOutputConflicts(draft) : []),
+    [draft],
+  );
+
   const { totals, isCalculating, error: totalsError } = useSheetTotals(payload);
 
   const handleChange = (next: DraftState) => {
     setDraft(next);
     setSaved(false);
+    if (Object.keys(outputFieldErrors).length > 0) setOutputFieldErrors({});
   };
 
   const handleSave = async () => {
     if (!draft) return;
 
     setSaveError(null);
+    setOutputFieldErrors({});
     setSaved(false);
 
     try {
@@ -113,7 +124,21 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
       });
       setSaved(true);
     } catch (error) {
-      setSaveError(extractApiError(error));
+      const fieldErrors = extractFieldErrors(error);
+      const entries = Object.entries(fieldErrors);
+      const outputEntries = entries.filter(
+        ([key]) =>
+          key === 'allocationMethod' ||
+          key === 'outputs' ||
+          key.startsWith('outputs.'),
+      );
+      if (outputEntries.length > 0) {
+        setOutputFieldErrors(Object.fromEntries(outputEntries));
+      }
+      const hasUnmapped = outputEntries.length < entries.length;
+      if (entries.length === 0 || hasUnmapped) {
+        setSaveError(extractApiError(error));
+      }
     }
   };
 
@@ -142,6 +167,7 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
           <TabsTrigger value="formulacao">Formulação</TabsTrigger>
           <TabsTrigger value="processo">Processo</TabsTrigger>
           <TabsTrigger value="rendimento">Rendimento</TabsTrigger>
+          <TabsTrigger value="saidas">Saídas</TabsTrigger>
           <TabsTrigger value="custos">Custos</TabsTrigger>
         </TabsList>
 
@@ -160,6 +186,14 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
 
         <TabsContent value="rendimento" keepMounted>
           <YieldTab draft={draft} onChange={handleChange} totals={totals} />
+        </TabsContent>
+
+        <TabsContent value="saidas" keepMounted>
+          <SheetOutputsEditor
+            draft={draft}
+            onChange={handleChange}
+            fieldErrors={outputFieldErrors}
+          />
         </TabsContent>
 
         <TabsContent value="custos" keepMounted>
@@ -195,6 +229,16 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
             </p>
           ))}
 
+          {outputConflicts.map((conflict) => (
+            <p
+              key={`output-${conflict.row ?? 'all'}-${conflict.message}`}
+              role="alert"
+              className="text-sm text-destructive"
+            >
+              {conflict.message}
+            </p>
+          ))}
+
           {saveError ? (
             <p role="alert" className="text-sm text-destructive">
               {saveError}
@@ -209,7 +253,13 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
             type="button"
             className="h-11"
             onClick={handleSave}
-            disabled={isPending || factorsLoading || !!factorsError || conflicts.length > 0}
+            disabled={
+              isPending ||
+              factorsLoading ||
+              !!factorsError ||
+              conflicts.length > 0 ||
+              outputConflicts.length > 0
+            }
           >
             Salvar rascunho
           </Button>

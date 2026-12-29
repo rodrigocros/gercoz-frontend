@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import DraftEditor from './draft-editor';
 import {
   useTechnicalSheet,
@@ -21,8 +22,30 @@ jest.mock('@/hooks/use-items', () => ({
         id: 'ing-1',
         name: 'Frango inteiro',
         unit: 'KG',
+        costPrice: 20,
         canPurchase: true,
         canIngredient: true,
+        canProduce: false,
+      },
+      {
+        id: 'inter-1',
+        name: 'Molho base',
+        unit: 'KG',
+        costPrice: 12,
+        canPurchase: false,
+        canIngredient: true,
+        canProduce: true,
+      },
+      {
+        id: 'prod-1',
+        name: 'Bolo de cenoura',
+        unit: 'KG',
+        costPrice: 20,
+        salePrice: 30,
+        canPurchase: false,
+        canIngredient: false,
+        canProduce: true,
+        canSell: true,
       },
     ],
   })),
@@ -37,6 +60,7 @@ const draftRevision = {
   id: 'r1', sheetId: 's1', revisionNumber: 2, status: 'DRAFT',
   yieldWeight: 3.6, yieldUnit: 'KG', standardPortion: 150, portionUnit: 'G', plannedPortions: 24,
   leftoverPolicy: 'ALL_TO_PORTIONS', packagingCost: null, otherCosts: null,
+  allocationMethod: 'WEIGHT_OR_QUANTITY', outputs: [],
   items: [{ id: 'i1', revisionId: 'r1', sortOrder: 0, kind: 'INGREDIENT', ingredientId: 'ing-1',
     subrecipeRevisionId: null, base: 'PC', quantity: 3.6, unit: 'KG', fc: 1.1, fco: 0.72, notes: null }],
   steps: [], allergens: [],
@@ -267,5 +291,139 @@ describe('DraftEditor', () => {
     });
     render(<DraftEditor sheetId="s1" revisionId="r1" />);
     expect(screen.getAllByText(/Calculando\.\.\./).length).toBeGreaterThan(0);
+  });
+
+  it('mostra aviso de simulação sem saídas e salva com outputs vazio', async () => {
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Saídas' }));
+    expect(
+      screen.getByText(
+        'Sem SKU de saída: ficha não pode abrir lote; apenas simulação',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
+    await waitFor(() => expect(mockSave).toHaveBeenCalled());
+    expect(mockSave.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        allocationMethod: 'WEIGHT_OR_QUANTITY',
+        outputs: [],
+      }),
+    );
+  });
+
+  it('envia allocationMethod e outputs no rascunho e no preview de cálculo', async () => {
+    const user = userEvent.setup();
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    await user.click(screen.getByRole('tab', { name: 'Saídas' }));
+    await user.click(screen.getByRole('button', { name: 'Adicionar saída' }));
+    await user.click(screen.getByRole('combobox', { name: 'SKU de saída 1' }));
+    await user.click(
+      await screen.findByRole('option', { name: /Bolo de cenoura/ }),
+    );
+    fireEvent.change(screen.getByLabelText('Quantidade prevista 1'), {
+      target: { value: '0,5' },
+    });
+    await user.click(screen.getByRole('combobox', { name: 'Método de rateio' }));
+    await user.click(
+      await screen.findByRole('option', { name: 'Valor econômico' }),
+    );
+    fireEvent.change(
+      screen.getByLabelText('Valor econômico unitário (R$) 1'),
+      { target: { value: '12' } },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
+    await waitFor(() => expect(mockSave).toHaveBeenCalled());
+    const saved = mockSave.mock.calls[0][0];
+    expect(saved.allocationMethod).toBe('ECONOMIC_VALUE');
+    expect(saved.outputs).toEqual([
+      {
+        itemId: 'prod-1',
+        plannedQuantity: 0.5,
+        unit: 'KG',
+        isPrimary: true,
+        isByproduct: false,
+        specificUnitCost: 0,
+        allocationValue: 12,
+        sortOrder: 0,
+      },
+    ]);
+
+    const previewPayload = (useSheetTotals as jest.Mock).mock.calls.at(-1)?.[0];
+    expect(previewPayload).toEqual(
+      expect.objectContaining({
+        allocationMethod: 'ECONOMIC_VALUE',
+        outputs: saved.outputs,
+      }),
+    );
+  });
+
+  it('exibe erro de campo do backend nas saídas sem esconder o formulário', async () => {
+    (useTechnicalSheetRevision as jest.Mock).mockReturnValue({
+      data: {
+        ...draftRevision,
+        allocationMethod: 'ECONOMIC_VALUE',
+        outputs: [
+          {
+            id: 'o1', revisionId: 'r1', itemId: 'prod-1', plannedQuantity: 0,
+            unit: 'KG', isPrimary: true, isByproduct: false,
+            specificUnitCost: 0, allocationValue: 12, sortOrder: 0,
+            notes: null,
+          },
+        ],
+      },
+      isLoading: false,
+    });
+    mockSave.mockRejectedValueOnce({
+      response: {
+        data: {
+          message: 'Quantidade prevista deve ser maior que zero',
+          fieldErrors: {
+            'outputs.0.plannedQuantity':
+              'Quantidade prevista deve ser maior que zero',
+          },
+        },
+      },
+    });
+
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Saídas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
+    await waitFor(() =>
+      expect(
+        screen.getByText('Quantidade prevista deve ser maior que zero'),
+      ).toBeInTheDocument(),
+    );
+  });
+
+  it('bloqueia salvamento quando a soma dos percentuais é diferente de 100', () => {
+    (useTechnicalSheetRevision as jest.Mock).mockReturnValue({
+      data: {
+        ...draftRevision,
+        allocationMethod: 'PREDEFINED_PERCENTAGE',
+        outputs: [
+          {
+            id: 'o1', revisionId: 'r1', itemId: 'prod-1', plannedQuantity: 1,
+            unit: 'KG', isPrimary: true, isByproduct: false,
+            specificUnitCost: 0, allocationValue: 40, sortOrder: 0,
+            notes: null,
+          },
+          {
+            id: 'o2', revisionId: 'r1', itemId: 'inter-1', plannedQuantity: 1,
+            unit: 'KG', isPrimary: false, isByproduct: false,
+            specificUnitCost: 0, allocationValue: 40, sortOrder: 1,
+            notes: null,
+          },
+        ],
+      },
+      isLoading: false,
+    });
+
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    expect(
+      screen.getAllByText(/Soma dos percentuais das saídas deve ser 100%/).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toBeDisabled();
   });
 });

@@ -5,6 +5,7 @@ import type {
   RevisionStepPayload,
   SheetAllergen,
   SheetItem,
+  SheetOutputPayload,
   SheetStep,
   TechnicalSheetDetail,
   TechnicalSheetRevision,
@@ -33,7 +34,8 @@ const toItemPayload = (item: SheetItem): RevisionItemPayload => {
     unit: item.unit,
   };
 
-  if (item.ingredientId) payload.ingredientId = item.ingredientId;
+  const itemId = item.itemId ?? item.ingredientId;
+  if (itemId) payload.itemId = itemId;
   if (item.subrecipeRevisionId) {
     payload.subrecipeRevisionId = item.subrecipeRevisionId;
   }
@@ -85,6 +87,29 @@ const toAllergenPayload = (
   return payload;
 };
 
+const toOutputPayload = (
+  output: NonNullable<TechnicalSheetRevision['outputs']>[number],
+): SheetOutputPayload => {
+  const payload: SheetOutputPayload = {
+    itemId: output.itemId,
+    plannedQuantity: Number(output.plannedQuantity),
+    unit: output.unit,
+    isPrimary: output.isPrimary,
+    isByproduct: output.isByproduct,
+    specificUnitCost: Number(output.specificUnitCost ?? 0),
+    sortOrder: output.sortOrder,
+  };
+
+  if (output.allocationValue !== null && output.allocationValue !== undefined) {
+    payload.allocationValue = Number(output.allocationValue);
+  }
+
+  const notes = textOrUndefined(output.notes);
+  if (notes) payload.notes = notes;
+
+  return payload;
+};
+
 export const buildCopyPayload = (
   sheet: TechnicalSheetDetail,
   revision: TechnicalSheetRevision,
@@ -93,6 +118,9 @@ export const buildCopyPayload = (
     changeReason: `Cópia de ${sheet.code} (revisão ${revision.revisionNumber})`,
   };
 
+  if (revision.allocationMethod) {
+    payload.allocationMethod = revision.allocationMethod;
+  }
   if (revision.yieldWeight != null) payload.yieldWeight = revision.yieldWeight;
   payload.yieldUnit = revision.yieldUnit;
   if (revision.yieldMode) payload.yieldMode = revision.yieldMode;
@@ -113,6 +141,11 @@ export const buildCopyPayload = (
   if (notes) payload.notes = notes;
 
   payload.items = (revision.items ?? []).map(toItemPayload);
+  if ((revision.outputs ?? []).length > 0) {
+    payload.outputs = [...(revision.outputs ?? [])]
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      .map(toOutputPayload);
+  }
   payload.steps = (revision.steps ?? []).map(toStepPayload);
   payload.allergens = (revision.allergens ?? []).map(toAllergenPayload);
 

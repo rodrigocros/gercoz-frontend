@@ -427,6 +427,7 @@ export default function FormulationTab({
                   ) : (
                     <IngredientSelect
                       ariaLabel={`Insumo ${row}`}
+                      ingredientOnly
                       value={item.ingredientId}
                       onChange={(ingredientId) =>
                         updateItem(index, {

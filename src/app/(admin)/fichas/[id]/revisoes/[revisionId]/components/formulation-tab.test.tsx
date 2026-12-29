@@ -5,6 +5,7 @@ import type { DraftItem } from '@/lib/sheet-payload';
 import { emptyDraft } from '@/lib/sheet-payload';
 import { useIngredients } from '@/hooks/use-ingredients';
 import { useCatalogFactors } from '@/hooks/use-yields';
+import { useItemLookups } from '@/hooks/use-items';
 import type { YieldCatalogFactor } from '@/types/yields';
 
 jest.mock('@/hooks/use-ingredients');
@@ -15,8 +16,28 @@ jest.mock('@/hooks/use-items', () => ({
         id: 'ing-1',
         name: 'Frango inteiro',
         unit: 'KG',
+        costPrice: 20,
         canPurchase: true,
         canIngredient: true,
+        canProduce: false,
+      },
+      {
+        id: 'inter-1',
+        name: 'Molho base',
+        unit: 'KG',
+        costPrice: 12,
+        canPurchase: false,
+        canIngredient: true,
+        canProduce: true,
+      },
+      {
+        id: 'compra-1',
+        name: 'Item só comprado',
+        unit: 'KG',
+        costPrice: 5,
+        canPurchase: true,
+        canIngredient: false,
+        canProduce: false,
       },
     ],
   })),
@@ -391,5 +412,31 @@ describe('FormulationTab', () => {
     expect(field.readOnly).toBe(false);
     fireEvent.change(field, { target: { value: '1,2' } });
     expect(onChange.mock.calls[0][0].items[0].fc).toBe('1,2');
+  });
+
+  it('lista intermediários (canIngredient) com unidade e custo médio no seletor de insumo', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    render(
+      <FormulationTab
+        draft={{ ...emptyDraft(), items: [ingredientItem('row-a', '1')] }}
+        onChange={onChange}
+      />,
+    );
+
+    await user.click(screen.getByRole('combobox', { name: 'Insumo 1' }));
+    expect(useItemLookups).toHaveBeenCalledWith('ingredient');
+
+    const intermediate = await screen.findByRole('option', {
+      name: /Molho base/,
+    });
+    expect(intermediate).toHaveTextContent('KG');
+    expect(intermediate).toHaveTextContent('R$ 12,00');
+    expect(
+      screen.queryByRole('option', { name: /Item só comprado/ }),
+    ).not.toBeInTheDocument();
+
+    await user.click(intermediate);
+    expect(onChange.mock.calls[0][0].items[0].ingredientId).toBe('inter-1');
   });
 });

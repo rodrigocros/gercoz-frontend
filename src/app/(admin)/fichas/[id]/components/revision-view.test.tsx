@@ -109,4 +109,64 @@ describe('RevisionView', () => {
       screen.getByText('FC e FCo ficam congelados na aprovação.'),
     ).toBeInTheDocument();
   });
+
+  it('exibe método de rateio, saídas planejadas e aviso quando não há saídas', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <RevisionView
+        revision={{
+          ...revision,
+          allocationMethod: 'ECONOMIC_VALUE',
+          outputs: [
+            {
+              id: 'o1',
+              revisionId: 'r1',
+              itemId: 'prod-1',
+              plannedQuantity: 3.6,
+              unit: 'KG',
+              isPrimary: true,
+              isByproduct: false,
+              specificUnitCost: 0,
+              allocationValue: 12,
+              sortOrder: 0,
+              notes: null,
+              item: {
+                id: 'prod-1',
+                name: 'Bolo de cenoura',
+                unit: 'KG',
+                canProduce: true,
+                canSell: true,
+                salePrice: 30,
+              },
+            },
+          ],
+        }}
+        totals={null}
+        revisions={[revision]}
+      />,
+    );
+    await user.click(screen.getByRole('tab', { name: 'Rendimento' }));
+    expect(screen.getByText('Valor econômico')).toBeInTheDocument();
+    expect(screen.getByText('Bolo de cenoura')).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        'Sem SKU de saída: ficha não pode abrir lote; apenas simulação',
+      ),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <RevisionView
+        revision={{ ...revision, allocationMethod: 'WEIGHT_OR_QUANTITY', outputs: [] }}
+        totals={null}
+        revisions={[revision]}
+      />,
+    );
+    await user.click(screen.getByRole('tab', { name: 'Rendimento' }));
+    expect(
+      screen.getByText(
+        'Sem SKU de saída: ficha não pode abrir lote; apenas simulação',
+      ),
+    ).toBeInTheDocument();
+  });
 });

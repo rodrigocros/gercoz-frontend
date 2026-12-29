@@ -7,9 +7,13 @@ import type {
   TechnicalSheetRevision,
 } from '@/types/technical-sheet';
 import { revisionStatusLabel, revisionStatusVariant } from '@/lib/sheet-status';
-import { formatBRL, formatQuantity } from '@/lib/number';
+import { formatBRL, formatNumber, formatQuantity } from '@/lib/number';
 import { factorSourceLabel, formatFactorValue } from '@/lib/yields';
 import { normalizeLeftoverPolicy } from '@/lib/sheet-payload';
+import {
+  costAllocationMethodLabel,
+  NO_OUTPUT_WARNING,
+} from '@/lib/sheet-outputs';
 import {
   CalculationMemoryTable,
   measurementBaseLabel,
@@ -40,7 +44,7 @@ const formatApprovedAt = (approvedAt: string | null): string =>
 const itemLabel = (item: NonNullable<TechnicalSheetRevision['items']>[number]) =>
   item.kind === 'SUBRECIPE'
     ? item.subrecipeRevision?.sheet.code ?? '—'
-    : item.ingredient?.name ?? '—';
+    : item.item?.name ?? item.ingredient?.name ?? '—';
 
 interface RevisionViewProps {
   revision: TechnicalSheetRevision;
@@ -54,6 +58,7 @@ export default function RevisionView({
   revisions,
 }: RevisionViewProps) {
   const items = revision.items ?? [];
+  const outputs = revision.outputs ?? [];
   const steps = revision.steps ?? [];
   const allergens = revision.allergens ?? [];
   const purchaseNeeds = totals?.purchaseNeeds ?? [];
@@ -319,7 +324,59 @@ export default function RevisionView({
                 {LEFTOVER_POLICIES[normalizeLeftoverPolicy(revision.leftoverPolicy)]}
               </dd>
             </div>
+            <div className="space-y-1">
+              <dt className="text-sm text-muted-foreground">Método de rateio</dt>
+              <dd className="font-medium">
+                {costAllocationMethodLabel(
+                  revision.allocationMethod ?? 'WEIGHT_OR_QUANTITY',
+                )}
+              </dd>
+            </div>
           </dl>
+
+          {outputs.length === 0 ? (
+            <p className="text-sm text-amber-600">{NO_OUTPUT_WARNING}</p>
+          ) : (
+            <section className="space-y-2">
+              <h3 className="text-base font-semibold">Saídas</h3>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>SKU</TableHead>
+                    <TableHead>Quantidade prevista</TableHead>
+                    <TableHead>Principal</TableHead>
+                    <TableHead>Subproduto</TableHead>
+                    <TableHead>Custo específico</TableHead>
+                    <TableHead>Valor de rateio</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {outputs.map((output) => (
+                    <TableRow key={output.id}>
+                      <TableCell>
+                        {output.item?.name ?? output.itemId}
+                      </TableCell>
+                      <TableCell>
+                        {formatQuantity(output.plannedQuantity, output.unit)}
+                      </TableCell>
+                      <TableCell>{output.isPrimary ? 'Sim' : 'Não'}</TableCell>
+                      <TableCell>
+                        {output.isByproduct ? 'Sim' : 'Não'}
+                      </TableCell>
+                      <TableCell>
+                        {formatBRL(output.specificUnitCost)}
+                      </TableCell>
+                      <TableCell>
+                        {output.allocationValue === null
+                          ? '—'
+                          : formatNumber(output.allocationValue)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </section>
+          )}
 
           <p className="text-sm text-muted-foreground">
             FC e FCo ficam congelados na aprovação.

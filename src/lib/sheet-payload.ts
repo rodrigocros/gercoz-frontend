@@ -1,4 +1,5 @@
 import type {
+  CostAllocationMethod,
   LeftoverPolicy,
   MeasurementBase,
   RevisionAllergenPayload,
@@ -6,6 +7,7 @@ import type {
   RevisionPayload,
   RevisionStepPayload,
   SheetItemKind,
+  SheetOutputPayload,
   TechnicalSheetRevision,
   Unit,
   YieldMode,
@@ -46,6 +48,19 @@ export interface DraftStep {
   notes: string;
 }
 
+export interface DraftOutput {
+  /** Client-only stable React key; never sent to the API. */
+  rowKey?: string;
+  itemId: string | null;
+  plannedQuantity: string;
+  unit: Unit;
+  isPrimary: boolean;
+  isByproduct: boolean;
+  specificUnitCost: string;
+  allocationValue: string;
+  notes: string;
+}
+
 export interface DraftAllergen {
   /** Client-only stable React key; never sent to the API. */
   rowKey?: string;
@@ -63,6 +78,7 @@ export const nextRowKey = (): string => {
 };
 
 export interface DraftState {
+  allocationMethod: CostAllocationMethod;
   yieldWeight: string;
   yieldUnit: Unit;
   yieldMode: YieldMode;
@@ -73,11 +89,13 @@ export interface DraftState {
   packagingCost: string;
   otherCosts: string;
   items: DraftItem[];
+  outputs: DraftOutput[];
   steps: DraftStep[];
   allergens: DraftAllergen[];
 }
 
 export const emptyDraft = (): DraftState => ({
+  allocationMethod: 'WEIGHT_OR_QUANTITY',
   yieldWeight: '',
   yieldUnit: 'KG',
   yieldMode: 'FORMULATION',
@@ -88,11 +106,14 @@ export const emptyDraft = (): DraftState => ({
   packagingCost: '',
   otherCosts: '',
   items: [],
+  outputs: [],
   steps: [],
   allergens: [],
 });
 
-const toDraftNumber = (value: number | null | undefined): string =>
+const toDraftNumber = (
+  value: number | string | null | undefined,
+): string =>
   value === null || value === undefined ? '' : String(value).replace('.', ',');
 
 export const defaultYieldRole = (
@@ -114,6 +135,7 @@ export const normalizeLeftoverPolicy = (
 export const draftFromRevision = (
   revision: TechnicalSheetRevision,
 ): DraftState => ({
+  allocationMethod: revision.allocationMethod ?? 'WEIGHT_OR_QUANTITY',
   yieldWeight: toDraftNumber(revision.yieldWeight),
   yieldUnit: revision.yieldUnit,
   yieldMode: revision.yieldMode ?? 'FORMULATION',
@@ -126,7 +148,7 @@ export const draftFromRevision = (
   items: (revision.items ?? []).map((item) => ({
     rowKey: nextRowKey(),
     kind: item.kind,
-    ingredientId: item.ingredientId,
+    ingredientId: item.itemId ?? item.ingredientId ?? null,
     subrecipeRevisionId: item.subrecipeRevisionId,
     subrecipeSheetId: item.subrecipeRevision?.sheet.id ?? null,
     base: item.base,
@@ -138,6 +160,19 @@ export const draftFromRevision = (
     fcoFactorId: item.kind === 'INGREDIENT' ? item.fcoFactorId ?? null : null,
     notes: item.notes ?? '',
   })),
+  outputs: [...(revision.outputs ?? [])]
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+    .map((output) => ({
+      rowKey: nextRowKey(),
+      itemId: output.itemId,
+      plannedQuantity: toDraftNumber(output.plannedQuantity),
+      unit: output.unit,
+      isPrimary: output.isPrimary ?? false,
+      isByproduct: output.isByproduct ?? false,
+      specificUnitCost: toDraftNumber(output.specificUnitCost ?? 0),
+      allocationValue: toDraftNumber(output.allocationValue),
+      notes: output.notes ?? '',
+    })),
   steps: (revision.steps ?? []).map((step) => ({
     rowKey: nextRowKey(),
     procedure: step.procedure,
@@ -179,7 +214,7 @@ const buildItemPayload = (item: DraftItem): RevisionItemPayload | null => {
   };
 
   if (item.kind === 'INGREDIENT' && item.ingredientId) {
-    payload.ingredientId = item.ingredientId;
+    payload.itemId = item.ingredientId;
   }
 
   if (item.kind === 'SUBRECIPE' && item.subrecipeRevisionId) {
@@ -248,8 +283,37 @@ const buildAllergenPayload = (
   return payload;
 };
 
+const buildOutputPayload = (
+  output: DraftOutput,
+  index: number,
+): SheetOutputPayload | null => {
+  if (!output.itemId) return null;
+
+  const plannedQuantity = parseDecimal(output.plannedQuantity) ?? 0;
+  const payload: SheetOutputPayload = {
+    itemId: output.itemId,
+    plannedQuantity,
+    unit: output.unit,
+    isPrimary: output.isPrimary,
+    isByproduct: output.isByproduct,
+    specificUnitCost: parseDecimal(output.specificUnitCost) ?? 0,
+    sortOrder: index,
+  };
+
+  const allocationValue = parseDecimal(output.allocationValue);
+  if (allocationValue !== undefined) {
+    payload.allocationValue = allocationValue;
+  }
+
+  const notes = optionalText(output.notes);
+  if (notes !== undefined) payload.notes = notes;
+
+  return payload;
+};
+
 export const buildRevisionPayload = (draft: DraftState): RevisionPayload => {
   const payload: RevisionPayload = {
+    allocationMethod: draft.allocationMethod,
     yieldUnit: draft.yieldUnit,
     yieldMode: draft.yieldMode,
     portionUnit: draft.portionUnit,
@@ -257,6 +321,9 @@ export const buildRevisionPayload = (draft: DraftState): RevisionPayload => {
     items: draft.items
       .map(buildItemPayload)
       .filter((item): item is RevisionItemPayload => item !== null),
+    outputs: draft.outputs
+      .map((output, index) => buildOutputPayload(output, index))
+      .filter((output): output is SheetOutputPayload => output !== null),
     steps: draft.steps
       .filter((step) => step.procedure.trim() !== '')
       .map(buildStepPayload),
@@ -325,6 +392,77 @@ export const sheetFactorConflicts = (
       });
     }
   });
+
+  return conflicts;
+};
+
+export interface SheetOutputConflict {
+  row?: number;
+  message: string;
+}
+
+const PERCENTAGE_TOLERANCE = 0.01;
+
+const round6 = (value: number): number => Number(value.toFixed(6));
+
+/**
+ * Validação client-side das saídas no formulário. Hoje cobre a soma dos
+ * percentuais no método PREDEFINED_PERCENTAGE; as demais regras continuam
+ * sendo validadas pelo backend (exibidas como fieldErrors).
+ */
+export const sheetOutputConflicts = (
+  draft: DraftState,
+): SheetOutputConflict[] => {
+  if (draft.allocationMethod !== 'PREDEFINED_PERCENTAGE') return [];
+  if (draft.outputs.length === 0) return [];
+
+  const conflicts: SheetOutputConflict[] = [];
+  let sum = 0;
+  let invalid = false;
+  let nonByproductCount = 0;
+
+  draft.outputs.forEach((output, index) => {
+    const row = index + 1;
+    const value = parseDecimal(output.allocationValue);
+
+    if (value === undefined) {
+      invalid = true;
+      conflicts.push({
+        row,
+        message: `Saída ${row}: informe o percentual de rateio`,
+      });
+      return;
+    }
+    if (value < 0 || value > 100) {
+      invalid = true;
+      conflicts.push({
+        row,
+        message: `Saída ${row}: percentual de rateio deve estar entre 0 e 100`,
+      });
+      return;
+    }
+    if (!output.isByproduct) {
+      nonByproductCount += 1;
+      sum += value;
+    }
+  });
+
+  if (nonByproductCount === 0) {
+    conflicts.push({
+      message:
+        'Soma dos percentuais das saídas deve ser 100% (nenhuma saída não-subproduto)',
+    });
+    return conflicts;
+  }
+
+  if (
+    !invalid &&
+    Math.abs(sum - 100) > PERCENTAGE_TOLERANCE + 1e-9
+  ) {
+    conflicts.push({
+      message: `Soma dos percentuais das saídas deve ser 100% (atual: ${round6(sum)}%)`,
+    });
+  }
 
   return conflicts;
 };

@@ -15,6 +15,12 @@ export type LeftoverPolicy =
   | 'LEFTOVER_SEPARATE'
   | 'DISCOUNT_FROM_COST';
 
+export type CostAllocationMethod =
+  | 'WEIGHT_OR_QUANTITY'
+  | 'ECONOMIC_VALUE'
+  | 'PREDEFINED_PERCENTAGE'
+  | 'BYPRODUCT_SPECIFIC_VALUE';
+
 export interface SheetAllergen {
   id: string;
   revisionId: string;
@@ -42,7 +48,6 @@ export interface SheetItem {
   revisionId: string;
   sortOrder: number;
   kind: SheetItemKind;
-  ingredientId: string | null;
   subrecipeRevisionId: string | null;
   base: MeasurementBase;
   yieldRole?: YieldRole;
@@ -54,6 +59,18 @@ export interface SheetItem {
   fcoFactorId?: string | null;
   factorSource?: 'FACTOR' | 'MANUAL' | 'MIXED' | null;
   notes: string | null;
+  /** Campo canônico retornado pelo backend após a unificação de itens. */
+  itemId?: string | null;
+  /** Legado (fases anteriores); usar itemId quando existir. */
+  ingredientId?: string | null;
+  item?: {
+    id: string;
+    name: string;
+    unit: Unit;
+    canProduce?: boolean;
+    canIngredient?: boolean;
+    costPrice?: number;
+  } | null;
   ingredient?: {
     id: string;
     name: string;
@@ -68,11 +85,49 @@ export interface SheetItem {
   } | null;
 }
 
+export interface SheetOutputItem {
+  id: string;
+  name: string;
+  unit: Unit;
+  canProduce: boolean;
+  canSell: boolean;
+  salePrice: number | null;
+}
+
+export interface SheetOutput {
+  id: string;
+  revisionId?: string;
+  itemId: string;
+  plannedQuantity: number;
+  unit: Unit;
+  isPrimary: boolean;
+  isByproduct: boolean;
+  specificUnitCost: number;
+  allocationValue: number | null;
+  sortOrder: number;
+  notes: string | null;
+  item?: SheetOutputItem | null;
+}
+
+export interface SheetOutputPayload {
+  id?: string;
+  itemId: string;
+  plannedQuantity: number;
+  unit: Unit;
+  isPrimary?: boolean;
+  isByproduct?: boolean;
+  specificUnitCost?: number;
+  allocationValue?: number;
+  sortOrder?: number;
+  notes?: string;
+}
+
 export interface TechnicalSheetRevision {
   id: string;
   sheetId: string;
   revisionNumber: number;
   status: RevisionStatus;
+  allocationMethod?: CostAllocationMethod;
   yieldWeight: number | null;
   yieldUnit: Unit;
   yieldMode?: YieldMode;
@@ -92,8 +147,10 @@ export interface TechnicalSheetRevision {
   createdAt: string;
   updatedAt: string;
   items?: SheetItem[];
+  outputs?: SheetOutput[];
   steps?: SheetStep[];
   allergens?: SheetAllergen[];
+  warnings?: string[];
 }
 
 export interface TechnicalSheet {
@@ -103,7 +160,6 @@ export interface TechnicalSheet {
   commercialName: string | null;
   category: string | null;
   sector: string | null;
-  productId: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -117,12 +173,10 @@ export interface TechnicalSheetDetail {
   commercialName: string | null;
   category: string | null;
   sector: string | null;
-  productId: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
   revisions: TechnicalSheetRevision[];
-  product: { id: string; name: string } | null;
 }
 
 export interface PurchaseNeed {
@@ -151,6 +205,18 @@ export interface TotalsMemoryItem {
   children?: TotalsMemoryItem[];
 }
 
+export interface SheetTotalsOutput {
+  sheetOutputId: string;
+  itemId: string;
+  plannedQuantity: number;
+  unit: Unit;
+  isPrimary: boolean;
+  isByproduct: boolean;
+  specificUnitCost: number;
+  allocationValue: number | null;
+  sortOrder: number;
+}
+
 export interface SheetTotals {
   targetUseful: number;
   usefulWeight: number;
@@ -175,10 +241,14 @@ export interface SheetTotals {
   items: TotalsMemoryItem[];
   /** Soma dos PC dos itens contribuintes na unidade de rendimento. */
   contributingPcTotal?: number | null;
+  allocationMethod?: CostAllocationMethod;
+  outputs?: SheetTotalsOutput[];
 }
 
 export interface RevisionItemPayload {
   kind: SheetItemKind;
+  itemId?: string;
+  /** Alias legado aceito pelo backend. */
   ingredientId?: string;
   subrecipeRevisionId?: string;
   base: MeasurementBase;
@@ -212,6 +282,7 @@ export interface RevisionAllergenPayload {
 }
 
 export interface RevisionPayload {
+  allocationMethod?: CostAllocationMethod;
   yieldWeight?: number;
   yieldUnit?: Unit;
   yieldMode?: YieldMode;
@@ -224,6 +295,7 @@ export interface RevisionPayload {
   changeReason?: string;
   notes?: string;
   items?: RevisionItemPayload[];
+  outputs?: SheetOutputPayload[];
   steps?: RevisionStepPayload[];
   allergens?: RevisionAllergenPayload[];
 }

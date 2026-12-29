@@ -35,6 +35,19 @@ const lookups = [
     categoryName: 'Carnes',
   },
   {
+    id: 'inter-1',
+    name: 'Molho base',
+    unit: 'KG',
+    costPrice: 12,
+    salePrice: 0,
+    stock: 0,
+    canPurchase: false,
+    canProduce: true,
+    canIngredient: true,
+    canSell: false,
+    categoryName: 'Molhos',
+  },
+  {
     id: 'ing-3',
     name: 'Item só comprado',
     unit: 'KG',
@@ -134,6 +147,9 @@ describe('IngredientSelect', () => {
       screen.getByRole('option', { name: 'Peito de frango' }),
     ).toBeInTheDocument();
     expect(
+      screen.getByRole('option', { name: /Molho base/ }),
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole('option', { name: 'Item só comprado' }),
     ).toBeInTheDocument();
     expect(
@@ -141,6 +157,36 @@ describe('IngredientSelect', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('option', { name: 'Item inativo' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('no modo ingredientOnly restringe a canIngredient e mostra unidade e custo médio', async () => {
+    const user = userEvent.setup();
+    render(
+      <IngredientSelect
+        value={null}
+        onChange={onChange}
+        ariaLabel="Insumo da ficha"
+        ingredientOnly
+      />,
+    );
+
+    expect(useItemLookups).toHaveBeenCalledWith('ingredient');
+    await user.click(screen.getByRole('combobox', { name: 'Insumo da ficha' }));
+
+    const intermediate = await screen.findByRole('option', {
+      name: /Molho base/,
+    });
+    expect(intermediate).toHaveTextContent('KG');
+    expect(intermediate).toHaveTextContent('R$ 12,00');
+    expect(
+      screen.getByRole('option', { name: /Frango inteiro/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: /Item só comprado/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: /Produto vendido/ }),
     ).not.toBeInTheDocument();
   });
 });

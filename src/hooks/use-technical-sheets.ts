@@ -14,7 +14,6 @@ export interface CreateTechnicalSheetInput {
   commercialName?: string;
   category?: string;
   sector?: string;
-  productId?: string;
   revision: RevisionPayload;
 }
 

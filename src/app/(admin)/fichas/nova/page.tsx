@@ -75,7 +75,7 @@ function NovaFichaForm() {
     const revision =
       sourceSheet && sourceRevision
         ? buildCopyPayload(sourceSheet, sourceRevision).revision
-        : {};
+        : { allocationMethod: 'WEIGHT_OR_QUANTITY' as const, outputs: [] };
 
     const payload: CreateTechnicalSheetInput = {
       code: code.trim(),

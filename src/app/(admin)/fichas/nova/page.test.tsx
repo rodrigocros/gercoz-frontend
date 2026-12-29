@@ -19,7 +19,14 @@ const mockCreate = jest.fn();
 const approved = {
   id: 'r1', revisionNumber: 1, status: 'APPROVED', yieldWeight: 3.6, yieldUnit: 'KG',
   standardPortion: 150, portionUnit: 'G', plannedPortions: 24, leftoverPolicy: 'ALL_TO_PORTIONS',
-  packagingCost: null, otherCosts: null, items: [], steps: [], allergens: [],
+  packagingCost: null, otherCosts: null,
+  allocationMethod: 'ECONOMIC_VALUE',
+  outputs: [{
+    id: 'o1', revisionId: 'r1', itemId: 'prod-1', plannedQuantity: 3.6,
+    unit: 'KG', isPrimary: true, isByproduct: false, specificUnitCost: 0,
+    allocationValue: 12, sortOrder: 0, notes: null,
+  }],
+  items: [], steps: [], allergens: [],
 };
 
 beforeEach(() => {
@@ -53,7 +60,14 @@ describe('NovaFichaPage', () => {
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Molho' } });
     fireEvent.click(screen.getByRole('button', { name: 'Criar ficha' }));
     await waitFor(() =>
-      expect(mockCreate).toHaveBeenCalledWith({ code: 'PROT-002', name: 'Molho', revision: {} }),
+      expect(mockCreate).toHaveBeenCalledWith({
+        code: 'PROT-002',
+        name: 'Molho',
+        revision: {
+          allocationMethod: 'WEIGHT_OR_QUANTITY',
+          outputs: [],
+        },
+      }),
     );
     expect(mockPush).toHaveBeenCalledWith('/fichas/s9/revisoes/r9');
   });
@@ -74,7 +88,22 @@ describe('NovaFichaPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Criar ficha' }));
     await waitFor(() =>
       expect(mockCreate).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'PROT-001-COPIA', name: 'Peito de frango desfiado (cópia)' }),
+        expect.objectContaining({
+          code: 'PROT-001-COPIA',
+          name: 'Peito de frango desfiado (cópia)',
+          revision: expect.objectContaining({
+            allocationMethod: 'ECONOMIC_VALUE',
+            outputs: [
+              expect.objectContaining({
+                itemId: 'prod-1',
+                plannedQuantity: 3.6,
+                unit: 'KG',
+                isPrimary: true,
+                allocationValue: 12,
+              }),
+            ],
+          }),
+        }),
       ),
     );
     expect((useTechnicalSheetRevision as jest.Mock)).toHaveBeenLastCalledWith('s1', 'r1');
