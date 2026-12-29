@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { invalidateInventoryQueries } from '@/lib/invalidation';
 import type { Purchase } from './use-purchases';
+import type { PurchaseItemTaxDetailInput } from '@/lib/invoice-tax';
 
 export interface PurchaseInvoiceItem {
   id: string;
@@ -13,6 +14,8 @@ export interface PurchaseInvoiceItem {
   lot: string | null;
   expiryDate: string | null;
   notes: string | null;
+  taxDetail?: PurchaseItemTaxDetailInput | null;
+  purchaseOrderItemId?: string | null;
   ingredient?: { id: string; name: string; unit: string } | null;
 }
 
@@ -31,6 +34,7 @@ export interface PurchaseInvoice {
   totalValue: number;
   createdBy: string;
   createdAt: string;
+  purchaseOrderId?: string | null;
   purchases: PurchaseInvoiceItem[];
 }
 
@@ -41,6 +45,7 @@ export interface PurchaseInvoiceItemInput {
   lot?: string;
   expiryDate?: string;
   notes?: string;
+  taxDetail?: PurchaseItemTaxDetailInput;
 }
 
 export interface CreatePurchaseInvoiceInput {
@@ -52,6 +57,7 @@ export interface CreatePurchaseInvoiceInput {
   discount?: number;
   taxes?: number;
   notes?: string;
+  totalValue: number;
   items: PurchaseInvoiceItemInput[];
 }
 

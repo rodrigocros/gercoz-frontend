@@ -3,7 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactNode } from 'react';
 import {
   useAdjustStock,
+  useImportIngredients,
   useIngredients,
+  usePreviewIngredientImport,
   useRegisterStockLoss,
 } from './use-ingredients';
 import { api } from '@/lib/api';
@@ -54,6 +56,59 @@ describe('movimentação manual de estoque', () => {
     expect(api.post).toHaveBeenCalledWith('/ingredients/ing-1/stock/loss', {
       quantity: 1.5,
       reason: 'Quebra',
+    });
+  });
+});
+
+
+describe('importação de insumos', () => {
+  it('prévia chama o endpoint sem invalidar consultas', async () => {
+    const qc = new QueryClient();
+    const invalidate = jest.spyOn(qc, 'invalidateQueries');
+    const localWrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    (api.post as jest.Mock).mockResolvedValueOnce({
+      data: { totalRows: 1, newCount: 1, rows: [], byCategory: [] },
+    });
+    const { result } = renderHook(() => usePreviewIngredientImport(), {
+      wrapper: localWrapper,
+    });
+    await result.current.mutateAsync({
+      csv: 'nome;categoria;unidade\nArroz;Grãos;KG',
+      filename: 'insumos.csv',
+    });
+    expect(api.post).toHaveBeenCalledWith('/ingredients/import/preview', {
+      csv: 'nome;categoria;unidade\nArroz;Grãos;KG',
+      filename: 'insumos.csv',
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it('importar chama o endpoint e invalida inventário', async () => {
+    const qc = new QueryClient();
+    const invalidate = jest.spyOn(qc, 'invalidateQueries');
+    const localWrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    (api.post as jest.Mock).mockResolvedValueOnce({
+      data: { createdCount: 1, skippedCount: 0, byCategory: [] },
+    });
+    const { result } = renderHook(() => useImportIngredients(), {
+      wrapper: localWrapper,
+    });
+    await result.current.mutateAsync({
+      csv: 'nome;categoria;unidade\nArroz;Grãos;KG',
+      filename: 'insumos.csv',
+    });
+    expect(api.post).toHaveBeenCalledWith('/ingredients/import', {
+      csv: 'nome;categoria;unidade\nArroz;Grãos;KG',
+      filename: 'insumos.csv',
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['ingredients'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['stock-movements'] });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['purchase-invoices'],
     });
   });
 });

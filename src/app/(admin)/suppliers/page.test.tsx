@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import SuppliersPage from './page';
 import { useSuppliers, useDeleteSupplier } from '@/hooks/use-suppliers';
 
@@ -106,5 +107,59 @@ describe('SuppliersPage', () => {
     render(<SuppliersPage />);
     expect(screen.getByText('TESTE Fornecedor')).toBeInTheDocument();
     expect(screen.getByText('TESTE')).toBeInTheDocument();
+  });
+});
+
+
+describe('SuppliersPage — homologação', () => {
+  it('mostra selo de homologação por fornecedor', () => {
+    (useSuppliers as jest.Mock).mockReturnValue({
+      data: [
+        { ...suppliers[0], id: '1', name: 'Homologado Ltda', homologationStatus: 'APPROVED' },
+        { ...suppliers[0], id: '2', name: 'Pendente Ltda', homologationStatus: 'PENDING' },
+        { ...suppliers[0], id: '3', name: 'Bloqueado Ltda', homologationStatus: 'BLOCKED' },
+      ],
+      isLoading: false,
+    });
+    render(<SuppliersPage />);
+
+    expect(screen.getByText('Homologação')).toBeInTheDocument();
+    expect(screen.getByText('Homologado')).toBeInTheDocument();
+    expect(screen.getByText('Em análise')).toBeInTheDocument();
+    expect(screen.getByText('Bloqueado')).toBeInTheDocument();
+  });
+
+  it('filtra por homologação repassando o status para useSuppliers', async () => {
+    const user = userEvent.setup();
+    render(<SuppliersPage />);
+
+    await user.click(
+      screen.getByRole('combobox', { name: 'Filtrar por homologação' }),
+    );
+    await user.click(await screen.findByRole('option', { name: 'Homologado' }));
+
+    expect(useSuppliers).toHaveBeenLastCalledWith(
+      expect.objectContaining({ homologationStatus: 'APPROVED' }),
+    );
+  });
+
+  it('volta a listar todos ao escolher Todas no filtro', async () => {
+    const user = userEvent.setup();
+    render(<SuppliersPage />);
+
+    await user.click(
+      screen.getByRole('combobox', { name: 'Filtrar por homologação' }),
+    );
+    await user.click(await screen.findByRole('option', { name: 'Bloqueado' }));
+    expect(useSuppliers).toHaveBeenLastCalledWith(
+      expect.objectContaining({ homologationStatus: 'BLOCKED' }),
+    );
+
+    await user.click(
+      screen.getByRole('combobox', { name: 'Filtrar por homologação' }),
+    );
+    await user.click(await screen.findByRole('option', { name: 'Todas' }));
+    const lastCall = (useSuppliers as jest.Mock).mock.calls.at(-1)?.[0];
+    expect(lastCall?.homologationStatus).toBeUndefined();
   });
 });
