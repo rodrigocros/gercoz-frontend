@@ -13,6 +13,19 @@ jest.mock('@/hooks/use-production', () => ({
   useRemoveConsumption: jest.fn(),
 }));
 jest.mock('@/hooks/use-ingredients', () => ({ useIngredients: jest.fn() }));
+jest.mock('@/hooks/use-items', () => ({
+  useItemLookups: jest.fn(() => ({
+    data: [
+      {
+        id: 'ing-1',
+        name: 'Peito de frango',
+        unit: 'KG',
+        canPurchase: true,
+        canIngredient: true,
+      },
+    ],
+  })),
+}));
 
 const mockAdd = jest.fn();
 const mockUpdate = jest.fn();

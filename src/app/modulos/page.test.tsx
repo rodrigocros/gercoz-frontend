@@ -173,3 +173,63 @@ describe('ModulosPage — Pedidos de compra', () => {
     expect(screen.queryByText('Pedidos de compra')).not.toBeInTheDocument();
   });
 });
+
+describe('ModulosPage — Itens/SKU, Inventário e CMV', () => {
+  it('mostra Itens/SKU, Inventário e CMV para ADMIN e navega para /itens', () => {
+    renderWithRole('ADMIN');
+    expect(screen.getByText('Itens/SKU')).toBeInTheDocument();
+    expect(screen.getByText('Inventário')).toBeInTheDocument();
+    expect(screen.getByText('CMV')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Itens/SKU'));
+    expect(mockPush).toHaveBeenCalledWith('/itens');
+
+    fireEvent.click(screen.getByText('Inventário'));
+    expect(mockPush).toHaveBeenCalledWith('/inventario');
+
+    fireEvent.click(screen.getByText('CMV'));
+    expect(mockPush).toHaveBeenCalledWith('/cmv');
+  });
+
+  it('mantém Insumos e Produtos como visões para ADMIN', () => {
+    renderWithRole('ADMIN');
+    expect(screen.getByText('Insumos')).toBeInTheDocument();
+    expect(screen.getByText('Produtos')).toBeInTheDocument();
+    expect(screen.getByText(/Visão de insumos/)).toBeInTheDocument();
+    expect(screen.getByText(/Visão de vendáveis/)).toBeInTheDocument();
+  });
+
+  it('mostra Itens/SKU, Inventário e CMV para CHEF junto com os módulos existentes', () => {
+    renderWithRole('CHEF');
+    expect(screen.getByText('Itens/SKU')).toBeInTheDocument();
+    expect(screen.getByText('Inventário')).toBeInTheDocument();
+    expect(screen.getByText('CMV')).toBeInTheDocument();
+    expect(screen.getByText('Fichas Técnicas')).toBeInTheDocument();
+    expect(screen.getByText('Produção')).toBeInTheDocument();
+    expect(screen.queryByText('Dashboard')).not.toBeInTheDocument();
+    expect(screen.queryByText('Fornecedor')).not.toBeInTheDocument();
+  });
+
+  it('mostra Inventário para COOK e não mostra Itens/SKU nem CMV', () => {
+    renderWithRole('COOK');
+    expect(screen.getByText('Inventário')).toBeInTheDocument();
+    expect(screen.getByText('KDS')).toBeInTheDocument();
+    expect(screen.getByText('Pedidos de compra')).toBeInTheDocument();
+    expect(screen.queryByText('Itens/SKU')).not.toBeInTheDocument();
+    expect(screen.queryByText('CMV')).not.toBeInTheDocument();
+    expect(screen.queryByText('Fichas Técnicas')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Inventário'));
+    expect(mockPush).toHaveBeenCalledWith('/inventario');
+  });
+
+  it('não mostra Itens/SKU, Inventário nem CMV para CASHIER', () => {
+    renderWithRole('CASHIER');
+    expect(screen.getByText('PDV')).toBeInTheDocument();
+    expect(screen.getByText('Pedidos')).toBeInTheDocument();
+    expect(screen.getByText('Cardápio')).toBeInTheDocument();
+    expect(screen.queryByText('Itens/SKU')).not.toBeInTheDocument();
+    expect(screen.queryByText('Inventário')).not.toBeInTheDocument();
+    expect(screen.queryByText('CMV')).not.toBeInTheDocument();
+  });
+});

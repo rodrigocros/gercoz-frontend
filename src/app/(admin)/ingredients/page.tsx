@@ -30,6 +30,31 @@ import { useIngredientPurchases, useDeletePurchase } from '@/hooks/use-purchases
 import TestRecordBadge from '@/components/test-record-badge';
 import { formatBRL, formatQuantity } from '@/lib/number';
 import type { Unit } from '@/types/technical-sheet';
+import {
+  deriveItemKind,
+  inventoryFrequencyLabel,
+  itemKindLabel,
+} from '@/types/item';
+import type { ItemPermission } from '@/types/item';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+
+type PermissionFilter = 'all' | ItemPermission;
+
+const PERMISSION_FILTER_ITEMS: Array<{
+  value: PermissionFilter;
+  label: string;
+}> = [
+  { value: 'all', label: 'Todos' },
+  { value: 'purchase', label: 'Comprado' },
+  { value: 'ingredient', label: 'Ingrediente' },
+];
 
 function PriceHistoryDialogContent({
   ingredientId,
@@ -77,6 +102,8 @@ function PurchaseHistoryDialogContent({
 
 export default function IngredientsPage() {
   const [search, setSearch] = useState('');
+  const [permissionFilter, setPermissionFilter] =
+    useState<PermissionFilter>('all');
   const { data: ingredients = [], isLoading } = useIngredients();
   const [editing, setEditing] = useState<Ingredient | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -90,11 +117,22 @@ export default function IngredientsPage() {
   } | null>(null);
   const deleteIngredient = useDeleteIngredient();
 
-  const filtered = ingredients.filter(
-    (i: Ingredient) =>
-      i.name.toLowerCase().includes(search.toLowerCase()) ||
-      (i.category ?? '').toLowerCase().includes(search.toLowerCase()),
-  );
+  const term = search.toLowerCase();
+  const filtered = ingredients.filter((i: Ingredient) => {
+    const purchasable = i.canPurchase !== false;
+    const asIngredient = i.canIngredient !== false;
+    if (!purchasable && !asIngredient) return false;
+
+    if (permissionFilter === 'purchase' && !i.canPurchase) return false;
+    if (permissionFilter === 'ingredient' && !i.canIngredient) return false;
+
+    return (
+      i.name.toLowerCase().includes(term) ||
+      (i.category ?? '').toLowerCase().includes(term) ||
+      (i.categoryName ?? '').toLowerCase().includes(term) ||
+      (i.code ?? '').toLowerCase().includes(term)
+    );
+  });
 
   return (
     <div className="p-6">
@@ -119,6 +157,33 @@ export default function IngredientsPage() {
             onChange={(e) => setSearch(e.target.value)}
             className="w-full sm:w-48"
           />
+          <div className="w-52 space-y-1">
+            <Label htmlFor="ingredients-permission-filter">
+              Filtrar por permissão
+            </Label>
+            <Select
+              items={PERMISSION_FILTER_ITEMS}
+              value={permissionFilter}
+              onValueChange={(value) =>
+                setPermissionFilter((value as PermissionFilter) ?? 'all')
+              }
+            >
+              <SelectTrigger
+                id="ingredients-permission-filter"
+                aria-label="Filtrar por permissão"
+                className="h-11 w-full"
+              >
+                <SelectValue placeholder="Todos" />
+              </SelectTrigger>
+              <SelectContent>
+                {PERMISSION_FILTER_ITEMS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <Button variant="outline" onClick={() => setImportOpen(true)}>
             Importar CSV
           </Button>
@@ -141,27 +206,54 @@ export default function IngredientsPage() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead>Código</TableHead>
               <TableHead>Nome</TableHead>
               <TableHead>Categoria</TableHead>
+              <TableHead>Classificação</TableHead>
+              <TableHead>Permissões</TableHead>
               <TableHead>Unidade</TableHead>
               <TableHead>Custo</TableHead>
               <TableHead>Estoque</TableHead>
               <TableHead>Mín.</TableHead>
               <TableHead>Fornecedor</TableHead>
+              <TableHead>Setor</TableHead>
+              <TableHead>Frequência</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((ing: Ingredient) => (
+            {filtered.map((ing: Ingredient) => {
+              const kind = ing.kind ?? deriveItemKind(ing);
+              return (
               <TableRow key={ing.id}>
+                <TableCell>{ing.code || '—'}</TableCell>
                 <TableCell className="font-medium">
                   <span className="flex items-center gap-2">
                     {ing.name}
                     <TestRecordBadge values={[ing.name]} />
                   </span>
                 </TableCell>
-                <TableCell>{ing.category || '—'}</TableCell>
+                <TableCell>
+                  {ing.category || ing.categoryName || '—'}
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline">{itemKindLabel(kind)}</Badge>
+                </TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap gap-1">
+                    {ing.canPurchase && (
+                      <Badge variant="secondary">Comprado</Badge>
+                    )}
+                    {ing.canProduce && (
+                      <Badge variant="secondary">Produzido</Badge>
+                    )}
+                    {ing.canIngredient && (
+                      <Badge variant="secondary">Ingrediente</Badge>
+                    )}
+                    {ing.canSell && <Badge variant="secondary">Vendido</Badge>}
+                  </div>
+                </TableCell>
                 <TableCell>{ing.unit}</TableCell>
                 <TableCell>{formatBRL(ing.costPrice)}</TableCell>
                 <TableCell>
@@ -174,6 +266,10 @@ export default function IngredientsPage() {
                 </TableCell>
                 <TableCell>{formatQuantity(ing.minStock, ing.unit as Unit)}</TableCell>
                 <TableCell>{ing.supplier?.name || '—'}</TableCell>
+                <TableCell>{ing.storageSector || '—'}</TableCell>
+                <TableCell>
+                  {inventoryFrequencyLabel(ing.inventoryFrequency)}
+                </TableCell>
                 <TableCell>
                   <Badge variant={ing.isActive ? 'default' : 'secondary'}>
                     {ing.isActive ? 'Ativo' : 'Inativo'}
@@ -240,7 +336,8 @@ export default function IngredientsPage() {
                   </div>
                 </TableCell>
               </TableRow>
-            ))}
+              );
+            })}
           </TableBody>
         </Table>
       )}

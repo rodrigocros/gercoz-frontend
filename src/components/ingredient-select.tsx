@@ -1,7 +1,6 @@
 'use client';
 
-import { useIngredients } from '@/hooks/use-ingredients';
-import type { Ingredient } from '@/hooks/use-ingredients';
+import { useItemLookups } from '@/hooks/use-items';
 import SearchableSelect from '@/components/searchable-select';
 
 interface IngredientSelectProps {
@@ -15,12 +14,18 @@ export default function IngredientSelect({
   onChange,
   ariaLabel,
 }: IngredientSelectProps) {
-  const { data } = useIngredients({ isActive: true });
-  const ingredients = (data ?? []) as Ingredient[];
-  const options = ingredients.map((ingredient) => ({
-    label: ingredient.name,
-    value: ingredient.id,
-  }));
+  const { data } = useItemLookups();
+  const items = data ?? [];
+  const options = items
+    .filter(
+      (item) =>
+        item.isActive !== false &&
+        (item.canIngredient || item.canPurchase),
+    )
+    .map((item) => ({
+      label: item.name,
+      value: item.id,
+    }));
 
   return (
     <SearchableSelect

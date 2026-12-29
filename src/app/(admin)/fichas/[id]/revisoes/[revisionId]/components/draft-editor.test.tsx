@@ -14,6 +14,19 @@ import type { YieldCatalogFactor } from '@/types/yields';
 jest.mock('@/hooks/use-technical-sheets');
 jest.mock('@/hooks/use-sheet-totals');
 jest.mock('@/hooks/use-ingredients');
+jest.mock('@/hooks/use-items', () => ({
+  useItemLookups: jest.fn(() => ({
+    data: [
+      {
+        id: 'ing-1',
+        name: 'Frango inteiro',
+        unit: 'KG',
+        canPurchase: true,
+        canIngredient: true,
+      },
+    ],
+  })),
+}));
 jest.mock('@/hooks/use-yields', () => ({ useCatalogFactors: jest.fn() }));
 jest.mock('next/navigation', () => ({ useRouter: jest.fn() }));
 

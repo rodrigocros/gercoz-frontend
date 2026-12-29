@@ -19,8 +19,11 @@ interface Module {
 const MODULE_CONFIG: Record<string, Module[]> = {
   ADMIN: [
     { title: 'Dashboard', subtitle: 'Análises', icon: '📊', href: '/dashboard' },
-    { title: 'Produtos', subtitle: 'Cardápio', icon: '🍽️', href: '/products' },
-    { title: 'Insumos', subtitle: 'Estoque', icon: '🧂', href: '/ingredients' },
+    { title: 'Itens/SKU', subtitle: 'Cadastro único', icon: '🏷️', href: '/itens' },
+    { title: 'Produtos', subtitle: 'Visão de vendáveis', icon: '🍽️', href: '/products' },
+    { title: 'Insumos', subtitle: 'Visão de insumos', icon: '🧂', href: '/ingredients' },
+    { title: 'Inventário', subtitle: 'Contagens e divergências', icon: '📦', href: '/inventario' },
+    { title: 'CMV', subtitle: 'Custo da mercadoria vendida', icon: '📈', href: '/cmv' },
     { title: 'Fornecedor', subtitle: 'Cadastro', icon: '🏭', href: '/suppliers' },
     { title: 'Pedidos de compra', subtitle: 'Solicitações e recebimentos', icon: '🧾', href: '/pedidos-compra' },
     { title: 'PDV', subtitle: 'Ponto de venda', icon: '🛒', href: '/pdv' },
@@ -40,9 +43,13 @@ const MODULE_CONFIG: Record<string, Module[]> = {
   ],
   COOK: [
     { title: 'KDS', subtitle: 'Cozinha', icon: '👨‍🍳', href: '/kds' },
+    { title: 'Inventário', subtitle: 'Contagens e divergências', icon: '📦', href: '/inventario' },
     { title: 'Pedidos de compra', subtitle: 'Solicitações e recebimentos', icon: '🧾', href: '/pedidos-compra' },
   ],
   CHEF: [
+    { title: 'Itens/SKU', subtitle: 'Cadastro único', icon: '🏷️', href: '/itens' },
+    { title: 'Inventário', subtitle: 'Contagens e divergências', icon: '📦', href: '/inventario' },
+    { title: 'CMV', subtitle: 'Custo da mercadoria vendida', icon: '📈', href: '/cmv' },
     { title: 'Fichas Técnicas', subtitle: 'Formulação e custos', icon: '📋', href: '/fichas' },
     { title: 'Rendimento', subtitle: 'Fatores de rendimento', icon: '⚖️', href: '/rendimento' },
     { title: 'Produção', subtitle: 'Lotes e diário', icon: '🍲', href: '/producao' },

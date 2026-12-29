@@ -8,6 +8,7 @@ import {
   useProducts,
   useUpdateProduct,
 } from '@/hooks/use-products';
+import { useItems } from '@/hooks/use-items';
 
 jest.mock('@/hooks/use-products', () => ({
   useProducts: jest.fn(),
@@ -15,6 +16,9 @@ jest.mock('@/hooks/use-products', () => ({
   useProduct: jest.fn(),
   useDeleteProduct: jest.fn(),
   useUpdateProduct: jest.fn(),
+}));
+jest.mock('@/hooks/use-items', () => ({
+  useItems: jest.fn(),
 }));
 
 jest.mock('./components/product-form', () =>
@@ -37,6 +41,7 @@ const products = [
     name: 'Pizza',
     salePrice: 45,
     costPrice: 12,
+    theoreticalCost: 14,
     preparationTime: 20,
     isActive: false,
     recipeItems: [],
@@ -46,15 +51,71 @@ const products = [
     name: 'Suco',
     salePrice: 10,
     costPrice: 3,
+    theoreticalCost: 3,
     preparationTime: 5,
     isActive: true,
     recipeItems: [],
   },
 ];
 
+const itemMetadata = [
+  {
+    id: 'p1',
+    code: 'PIZZA-1',
+    name: 'Pizza',
+    description: null,
+    categoryId: null,
+    categoryName: null,
+    unit: 'UN',
+    canPurchase: false,
+    canProduce: true,
+    canIngredient: false,
+    canSell: true,
+    kind: 'ACABADO',
+    stock: 0,
+    costPrice: 12,
+    salePrice: 45,
+    minStock: 0,
+    supplierId: null,
+    preparationTime: 20,
+    storageSector: 'Balcão',
+    inventoryFrequency: 'DAILY',
+    isActive: false,
+    archivedAt: null,
+  },
+  {
+    id: 'p2',
+    code: 'SUCO-1',
+    name: 'Suco',
+    description: null,
+    categoryId: null,
+    categoryName: null,
+    unit: 'UN',
+    canPurchase: false,
+    canProduce: false,
+    canIngredient: true,
+    canSell: true,
+    kind: 'MISTO',
+    stock: 5,
+    costPrice: 3,
+    salePrice: 10,
+    minStock: 0,
+    supplierId: null,
+    preparationTime: 5,
+    storageSector: 'Geladeira',
+    inventoryFrequency: 'WEEKLY',
+    isActive: true,
+    archivedAt: null,
+  },
+];
+
 beforeEach(() => {
   jest.clearAllMocks();
   (useProducts as jest.Mock).mockReturnValue({ data: products, isLoading: false });
+  (useItems as jest.Mock).mockReturnValue({
+    data: itemMetadata,
+    isLoading: false,
+  });
   (useCategories as jest.Mock).mockReturnValue({ data: [] });
   (useProduct as jest.Mock).mockReturnValue({ data: null });
   (useDeleteProduct as jest.Mock).mockReturnValue({
@@ -84,5 +145,43 @@ describe('ProductsPage', () => {
     await waitFor(() =>
       expect(mockPublish).toHaveBeenCalledWith({ id: 'p1', isActive: true }),
     );
+  });
+
+  it('consulta itens vendáveis e exibe classificação, setor e frequência do mesmo SKU', () => {
+    render(<ProductsPage />);
+
+    expect(useItems).toHaveBeenCalledWith({ permission: 'sell' });
+    expect(screen.getByText('Acabado')).toBeInTheDocument();
+    expect(screen.getByText('Misto')).toBeInTheDocument();
+    expect(screen.getByText(/Balcão/)).toBeInTheDocument();
+    expect(screen.getByText(/Diário/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Custo teórico/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Custo médio/).length).toBeGreaterThan(0);
+  });
+
+  it('filtra os produtos vendáveis por classificação do Item', async () => {
+    const user = userEvent.setup();
+    render(<ProductsPage />);
+
+    await user.click(
+      screen.getByRole('combobox', { name: 'Filtrar por classificação' }),
+    );
+    await user.click(await screen.findByRole('option', { name: 'Misto' }));
+
+    expect(screen.getByText('Suco')).toBeInTheDocument();
+    expect(screen.queryByText('Pizza')).not.toBeInTheDocument();
+  });
+
+  it('filtra produtos ativos e inativos', async () => {
+    const user = userEvent.setup();
+    render(<ProductsPage />);
+
+    await user.click(
+      screen.getByRole('combobox', { name: 'Filtrar por status' }),
+    );
+    await user.click(await screen.findByRole('option', { name: 'Rascunhos' }));
+
+    expect(screen.getByText('Pizza')).toBeInTheDocument();
+    expect(screen.queryByText('Suco')).not.toBeInTheDocument();
   });
 });

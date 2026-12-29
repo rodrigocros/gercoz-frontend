@@ -10,6 +10,9 @@ jest.mock('@/hooks/use-stock-movements', () => {
   return { ...actual, useStockMovements: jest.fn() };
 });
 jest.mock('@/hooks/use-ingredients', () => ({ useIngredients: jest.fn() }));
+jest.mock('@/hooks/use-items', () => ({
+  useItemLookups: jest.fn(() => ({ data: [] })),
+}));
 
 const movements = [
   {

@@ -26,6 +26,23 @@ export const ITEM_KIND_LABELS: Record<ItemKind, string> = {
 export const itemKindLabel = (kind: ItemKind | string): string =>
   ITEM_KIND_LABELS[kind as ItemKind] ?? kind;
 
+/**
+ * Deriva a classificação operacional do SKU a partir das permissões.
+ * Precedência: MISTO > ACABADO > INTERMEDIARIO > MATERIA_PRIMA > OUTRO.
+ */
+export const deriveItemKind = (permissions: {
+  canPurchase?: boolean;
+  canProduce?: boolean;
+  canIngredient?: boolean;
+  canSell?: boolean;
+}): ItemKind => {
+  if (permissions.canSell && permissions.canIngredient) return 'MISTO';
+  if (permissions.canSell) return 'ACABADO';
+  if (permissions.canProduce) return 'INTERMEDIARIO';
+  if (permissions.canPurchase) return 'MATERIA_PRIMA';
+  return 'OUTRO';
+};
+
 export type ItemPermission = 'purchase' | 'produce' | 'ingredient' | 'sell';
 
 export const ITEM_PERMISSIONS: readonly ItemPermission[] = [
@@ -121,6 +138,7 @@ export interface ItemLookup {
   canIngredient: boolean;
   canSell: boolean;
   categoryName: string | null;
+  isActive?: boolean;
 }
 
 export interface CreateItemInput {
