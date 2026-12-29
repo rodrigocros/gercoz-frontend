@@ -8,6 +8,7 @@ export const invalidateInventoryQueries = (
   qc: Pick<QueryClient, 'invalidateQueries'>,
 ): void => {
   for (const queryKey of [
+    ['items'],
     ['ingredients'],
     ['suppliers'],
     ['yields'],
@@ -17,6 +18,7 @@ export const invalidateInventoryQueries = (
     ['stock-movements'],
     ['dashboard'],
     ['products'],
+    ['menu'],
     ['technical-sheets'],
     ['production'],
   ]) {

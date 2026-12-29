@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { invalidateInventoryQueries } from '@/lib/invalidation';
+import type { InventoryFrequency, ItemKind } from '@/types/item';
 
 export interface Ingredient {
   id: string;
@@ -15,6 +16,21 @@ export interface Ingredient {
   purchaseCount?: number;
   isActive: boolean;
   priceHistory?: { price: number; changedAt: string }[];
+  // Campos aditivos do Item unificado (aliases /ingredients retornam ItemView-like).
+  code?: string | null;
+  description?: string | null;
+  categoryId?: string | null;
+  categoryName?: string | null;
+  canPurchase?: boolean;
+  canProduce?: boolean;
+  canIngredient?: boolean;
+  canSell?: boolean;
+  kind?: ItemKind;
+  salePrice?: number;
+  preparationTime?: number;
+  storageSector?: string | null;
+  inventoryFrequency?: InventoryFrequency | null;
+  archivedAt?: string | null;
 }
 
 export interface PriceHistoryEntry {

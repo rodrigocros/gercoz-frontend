@@ -1,5 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { invalidateInventoryQueries } from '@/lib/invalidation';
+import type { InventoryFrequency, ItemKind } from '@/types/item';
 
 export interface RecipeItem {
   ingredientId: string;
@@ -18,6 +20,22 @@ export interface Product {
   preparationTime: number;
   isActive: boolean;
   recipeItems: RecipeItem[];
+  // Campos aditivos do Item unificado (aliases /products retornam métricas do SKU).
+  theoreticalCost?: number;
+  stock?: number;
+  archivedAt?: string | null;
+  margin?: number;
+  marginPct?: number;
+  roi?: number;
+  code?: string | null;
+  minStock?: number;
+  canPurchase?: boolean;
+  canProduce?: boolean;
+  canIngredient?: boolean;
+  canSell?: boolean;
+  kind?: ItemKind;
+  storageSector?: string | null;
+  inventoryFrequency?: InventoryFrequency | null;
 }
 
 export interface Category {
@@ -64,18 +82,12 @@ export const useFichaTecnica = (id: string) =>
     enabled: !!id,
   });
 
-const invalidateProductQueries = (qc: ReturnType<typeof useQueryClient>) => {
-  qc.invalidateQueries({ queryKey: ['products'] });
-  qc.invalidateQueries({ queryKey: ['menu'] });
-  qc.invalidateQueries({ queryKey: ['dashboard'] });
-};
-
 export const useCreateProduct = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (data: Partial<Product>) =>
       api.post('/products', data).then((r) => r.data),
-    onSuccess: () => invalidateProductQueries(qc),
+    onSuccess: () => invalidateInventoryQueries(qc),
   });
 };
 
@@ -84,7 +96,7 @@ export const useUpdateProduct = () => {
   return useMutation({
     mutationFn: ({ id, ...data }: Partial<Product> & { id: string }) =>
       api.patch(`/products/${id}`, data).then((r) => r.data),
-    onSuccess: () => invalidateProductQueries(qc),
+    onSuccess: () => invalidateInventoryQueries(qc),
   });
 };
 
@@ -92,6 +104,6 @@ export const useDeleteProduct = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/products/${id}`).then((r) => r.data),
-    onSuccess: () => invalidateProductQueries(qc),
+    onSuccess: () => invalidateInventoryQueries(qc),
   });
 };
