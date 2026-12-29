@@ -42,6 +42,7 @@ const products = [
     salePrice: 45,
     costPrice: 12,
     theoreticalCost: 14,
+    marginPct: 68.89,
     preparationTime: 20,
     isActive: false,
     recipeItems: [],
@@ -52,6 +53,7 @@ const products = [
     salePrice: 10,
     costPrice: 3,
     theoreticalCost: 8,
+    marginPct: 20,
     preparationTime: 5,
     isActive: true,
     recipeItems: [],
@@ -168,6 +170,55 @@ describe('ProductsPage', () => {
     expect(screen.getByText('20%')).toBeInTheDocument();
     expect(screen.queryByText('73%')).not.toBeInTheDocument();
     expect(screen.queryByText('70%')).not.toBeInTheDocument();
+  });
+
+  it('não exibe 100% nem margem alta quando o custo teórico é zero', () => {
+    (useProducts as jest.Mock).mockReturnValue({
+      data: [
+        {
+          id: 'p3',
+          name: 'Água da casa',
+          salePrice: 45,
+          costPrice: 0,
+          theoreticalCost: 0,
+          marginPct: 100,
+          margin: 45,
+          preparationTime: 1,
+          isActive: true,
+          recipeItems: [],
+        },
+      ],
+      isLoading: false,
+    });
+    render(<ProductsPage />);
+
+    expect(screen.queryByText('100%')).not.toBeInTheDocument();
+    const badge = screen.getByText('Sem custo');
+    expect(badge).toHaveAttribute('data-variant', 'destructive');
+  });
+
+  it('usa marginPct positivo fornecido pelo backend quando há custo teórico', () => {
+    (useProducts as jest.Mock).mockReturnValue({
+      data: [
+        {
+          id: 'p4',
+          name: 'Prato especial',
+          salePrice: 45,
+          costPrice: 12,
+          theoreticalCost: 14,
+          marginPct: 57.25,
+          preparationTime: 10,
+          isActive: true,
+          recipeItems: [],
+        },
+      ],
+      isLoading: false,
+    });
+    render(<ProductsPage />);
+
+    expect(screen.getByText('57%')).toBeInTheDocument();
+    expect(screen.queryByText('69%')).not.toBeInTheDocument();
+    expect(screen.queryByText('73%')).not.toBeInTheDocument();
   });
 
   it('não presume classificação ACABADO quando metadados do Item ainda não chegaram', () => {

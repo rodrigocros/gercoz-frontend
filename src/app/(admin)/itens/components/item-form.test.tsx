@@ -280,6 +280,28 @@ describe('ItemForm', () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
+  it('não bloqueia o envio quando o preço de venda negativo fica oculto ao desmarcar Vendido', async () => {
+    const user = userEvent.setup();
+    render(<ItemForm onSuccess={jest.fn()} />);
+
+    fireEvent.change(screen.getByLabelText('Nome'), {
+      target: { value: 'Frango' },
+    });
+    await user.click(screen.getByLabelText('Comprado'));
+    await user.click(screen.getByLabelText('Vendido no PDV'));
+    fireEvent.change(screen.getByLabelText(/Preço de venda/i), {
+      target: { value: '-5' },
+    });
+    await user.click(screen.getByLabelText('Vendido no PDV'));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(mockCreate.mock.calls[0][0]).toMatchObject({
+      canSell: false,
+      salePrice: 0,
+    });
+  });
+
   it('exige custo unitário quando há saldo inicial', async () => {
     const user = userEvent.setup();
     render(<ItemForm onSuccess={jest.fn()} />);

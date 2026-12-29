@@ -42,21 +42,42 @@ const STATUS_FILTER_ITEMS = [
   { value: 'draft', label: 'Rascunhos' },
 ];
 
-function getMarginVariant(
-  marginPct: number,
-  salePrice: number,
-): 'default' | 'secondary' | 'destructive' {
-  if (salePrice === 0) return 'destructive';
-  if (marginPct >= 40) return 'default';
-  if (marginPct >= 20) return 'secondary';
-  return 'destructive';
+type MarginVariant = 'default' | 'secondary' | 'destructive';
+
+interface MarginInfo {
+  pct: number | null;
+  label: string;
+  variant: MarginVariant;
 }
 
-const getMarginPct = (product: Product): number => {
-  if (product.salePrice <= 0) return 0;
-  if (product.marginPct !== undefined) return product.marginPct;
+const getMarginInfo = (product: Product): MarginInfo => {
   const basis = product.theoreticalCost ?? product.costPrice;
-  return ((product.salePrice - basis) / product.salePrice) * 100;
+  if (typeof basis !== 'number' || !Number.isFinite(basis) || basis <= 0) {
+    return { pct: null, label: 'Sem custo', variant: 'destructive' };
+  }
+  if (
+    typeof product.salePrice !== 'number' ||
+    !Number.isFinite(product.salePrice) ||
+    product.salePrice <= 0
+  ) {
+    return { pct: null, label: 'N/A', variant: 'destructive' };
+  }
+
+  let pct: number;
+  if (product.marginPct !== undefined && Number.isFinite(product.marginPct)) {
+    pct = product.marginPct;
+  } else if (product.margin !== undefined && Number.isFinite(product.margin)) {
+    pct = (product.margin / product.salePrice) * 100;
+  } else {
+    pct = ((product.salePrice - basis) / product.salePrice) * 100;
+  }
+  if (!Number.isFinite(pct)) {
+    return { pct: null, label: 'Sem custo', variant: 'destructive' };
+  }
+
+  const variant: MarginVariant =
+    pct >= 40 ? 'default' : pct >= 20 ? 'secondary' : 'destructive';
+  return { pct, label: formatPercent(pct, 0), variant };
 };
 
 export default function ProductsPage() {
@@ -182,7 +203,7 @@ export default function ProductsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map(
             ({ product, kind, storageSector, inventoryFrequency }) => {
-              const marginPct = getMarginPct(product);
+              const margin = getMarginInfo(product);
               return (
             <Card key={product.id} className="relative">
               <CardHeader className="pb-2">
@@ -197,11 +218,7 @@ export default function ProductsPage() {
                     ) : null}
                     <TestRecordBadge values={[product.name]} />
                   </CardTitle>
-                  <Badge variant={getMarginVariant(marginPct, product.salePrice)}>
-                    {product.salePrice > 0
-                      ? formatPercent(marginPct, 0)
-                      : 'N/A'}
-                  </Badge>
+                  <Badge variant={margin.variant}>{margin.label}</Badge>
                 </div>
                 {product.description && (
                   <p className="text-xs text-gray-500">{product.description}</p>

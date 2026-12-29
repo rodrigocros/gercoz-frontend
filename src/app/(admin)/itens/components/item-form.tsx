@@ -107,7 +107,9 @@ const schema = z
       'Custo unitário',
     );
     checkNumeric('minStock', data.minStock, 'Estoque mínimo');
-    checkNumeric('salePrice', data.salePrice, 'Preço de venda');
+    if (data.canSell) {
+      checkNumeric('salePrice', data.salePrice, 'Preço de venda');
+    }
     checkNumeric(
       'preparationTime',
       data.preparationTime,
