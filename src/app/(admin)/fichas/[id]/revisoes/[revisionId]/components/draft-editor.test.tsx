@@ -391,10 +391,58 @@ describe('DraftEditor', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Saídas' }));
     fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
     await waitFor(() =>
-      expect(
-        screen.getByText('Quantidade prevista deve ser maior que zero'),
-      ).toBeInTheDocument(),
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Quantidade prevista deve ser maior que zero',
+      ),
     );
+    expect(
+      screen.getAllByText('Quantidade prevista deve ser maior que zero'),
+    ).toHaveLength(2);
+  });
+
+  it('exibe erro de output no rodapé ao salvar pela aba Formulação e mantém inline nas Saídas', async () => {
+    const message = 'Quantidade prevista deve ser maior que zero';
+    (useTechnicalSheetRevision as jest.Mock).mockReturnValue({
+      data: {
+        ...draftRevision,
+        allocationMethod: 'WEIGHT_OR_QUANTITY',
+        outputs: [
+          {
+            id: 'o1', revisionId: 'r1', itemId: 'prod-1', plannedQuantity: 0,
+            unit: 'KG', isPrimary: true, isByproduct: false,
+            specificUnitCost: 0, allocationValue: null, sortOrder: 0,
+            notes: null,
+          },
+        ],
+      },
+      isLoading: false,
+    });
+    mockSave.mockRejectedValueOnce({
+      response: {
+        data: {
+          message,
+          fieldErrors: { 'outputs.0.plannedQuantity': message },
+        },
+      },
+    });
+
+    render(<DraftEditor sheetId="s1" revisionId="r1" />);
+    expect(screen.getByRole('tab', { name: 'Formulação' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(message),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Saídas' }));
+    expect(screen.getByLabelText('Quantidade prevista 1')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(screen.getAllByText(message).length).toBeGreaterThanOrEqual(2);
   });
 
   it('bloqueia salvamento quando a soma dos percentuais é diferente de 100', () => {

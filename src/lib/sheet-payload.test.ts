@@ -164,6 +164,30 @@ describe('buildRevisionPayload', () => {
     };
     expect(buildRevisionPayload(draft).outputs).toEqual([]);
   });
+
+  it('ignora linhas sem SKU e usa sortOrder contínuo apenas nas saídas enviadas', () => {
+    const draft = {
+      ...emptyDraft(),
+      outputs: [
+        {
+          itemId: null, plannedQuantity: '', unit: 'KG' as const,
+          isPrimary: true, isByproduct: false, specificUnitCost: '',
+          allocationValue: '', notes: '',
+        },
+        {
+          itemId: 'prod-1', plannedQuantity: '2', unit: 'KG' as const,
+          isPrimary: true, isByproduct: false, specificUnitCost: '1',
+          allocationValue: '', notes: '',
+        },
+      ],
+    };
+    expect(buildRevisionPayload(draft).outputs).toEqual([
+      {
+        itemId: 'prod-1', plannedQuantity: 2, unit: 'KG', isPrimary: true,
+        isByproduct: false, specificUnitCost: 1, sortOrder: 0,
+      },
+    ]);
+  });
 });
 
 describe('draftFromRevision', () => {
@@ -362,13 +386,16 @@ describe('sheetOutputConflicts', () => {
     ).toEqual([]);
   });
 
-  it('acusa percentual ausente ou fora de 0 a 100', () => {
+  it('acusa percentual ausente ou fora de 0 a 100 sem mensagem enganosa de nenhuma saída', () => {
     const missing = sheetOutputConflicts({
       ...emptyDraft(),
       allocationMethod: 'PREDEFINED_PERCENTAGE',
       outputs: [output({ allocationValue: '' })],
     });
     expect(missing.some((item) => item.message.includes('informe o percentual'))).toBe(true);
+    expect(
+      missing.some((item) => item.message.includes('nenhuma saída')),
+    ).toBe(false);
 
     const outOfRange = sheetOutputConflicts({
       ...emptyDraft(),
@@ -378,6 +405,19 @@ describe('sheetOutputConflicts', () => {
     expect(
       outOfRange.some((item) => item.message.includes('entre 0 e 100')),
     ).toBe(true);
+  });
+
+  it('ignora linhas sem SKU na validação de percentual', () => {
+    expect(
+      sheetOutputConflicts({
+        ...emptyDraft(),
+        allocationMethod: 'PREDEFINED_PERCENTAGE',
+        outputs: [
+          output({ itemId: null, allocationValue: '40' }),
+          output({ itemId: 'prod-1', allocationValue: '100' }),
+        ],
+      }),
+    ).toEqual([]);
   });
 });
 

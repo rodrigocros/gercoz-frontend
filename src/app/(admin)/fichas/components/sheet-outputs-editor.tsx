@@ -27,6 +27,23 @@ import SearchableSelect from '@/components/searchable-select';
 
 const UNITS: Unit[] = ['G', 'KG', 'ML', 'L', 'UN'];
 
+type InlineOutputField =
+  | 'itemId'
+  | 'plannedQuantity'
+  | 'unit'
+  | 'specificUnitCost'
+  | 'allocationValue'
+  | 'notes';
+
+const INLINE_OUTPUT_FIELDS = new Set<string>([
+  'itemId',
+  'plannedQuantity',
+  'unit',
+  'specificUnitCost',
+  'allocationValue',
+  'notes',
+]);
+
 interface SheetOutputsEditorProps {
   draft: DraftState;
   onChange: (next: DraftState) => void;
@@ -92,21 +109,40 @@ export default function SheetOutputsEditor({
   const hasOutputSku = draft.outputs.some((output) => !!output.itemId);
   const conflicts = sheetOutputConflicts(draft);
 
-  const rowError = (index: number, field: keyof DraftOutput): string | undefined =>
-    fieldErrors[`outputs.${index}.${field}`];
+  const payloadDraftIndexes = draft.outputs.reduce<number[]>(
+    (indexes, output, draftIndex) => {
+      if (output.itemId) indexes.push(draftIndex);
+      return indexes;
+    },
+    [],
+  );
+  const payloadIndexByDraftIndex = new Map(
+    payloadDraftIndexes.map((draftIndex, payloadIndex) => [
+      draftIndex,
+      payloadIndex,
+    ]),
+  );
+
+  const rowError = (
+    draftIndex: number,
+    field: InlineOutputField,
+  ): string | undefined => {
+    const payloadIndex = payloadIndexByDraftIndex.get(draftIndex);
+    if (payloadIndex === undefined) return undefined;
+    return fieldErrors[`outputs.${payloadIndex}.${field}`];
+  };
 
   const genericOutputErrors = Object.entries(fieldErrors).filter(([key]) => {
+    if (key === 'allocationMethod') return false;
+    if (!key.startsWith('outputs')) return true;
     if (key === 'outputs') return true;
-    if (!key.startsWith('outputs.')) return false;
     const parts = key.split('.');
     if (parts.length < 3) return true;
-    const index = Number(parts[1]);
-    return (
-      !Number.isInteger(index) ||
-      index < 0 ||
-      index >= draft.outputs.length ||
-      !(parts[2] in (draft.outputs[index] as unknown as Record<string, unknown>))
-    );
+    const payloadIndex = Number(parts[1]);
+    if (!Number.isInteger(payloadIndex) || payloadIndex < 0) return true;
+    const draftIndex = payloadDraftIndexes[payloadIndex];
+    if (draftIndex === undefined) return true;
+    return !INLINE_OUTPUT_FIELDS.has(parts[2]);
   });
 
   const updateOutput = (index: number, patch: Partial<DraftOutput>) => {
@@ -187,12 +223,18 @@ export default function SheetOutputsEditor({
             value,
             label,
           }))}
-          onValueChange={(next) =>
+          onValueChange={(next) => {
+            const method = next as CostAllocationMethod;
+            if (method === draft.allocationMethod) return;
             onChange({
               ...draft,
-              allocationMethod: next as CostAllocationMethod,
-            })
-          }
+              allocationMethod: method,
+              outputs: draft.outputs.map((output) => ({
+                ...output,
+                allocationValue: '',
+              })),
+            });
+          }}
         >
           <SelectTrigger
             id="allocation-method"
@@ -517,7 +559,7 @@ export default function SheetOutputsEditor({
           Soma dos percentuais (não-subproduto):{' '}
           {formatNumber(
             draft.outputs
-              .filter((output) => !output.isByproduct)
+              .filter((output) => Boolean(output.itemId) && !output.isByproduct)
               .reduce((total, output) => {
                 const value = Number(
                   output.allocationValue.trim().replace(',', '.'),

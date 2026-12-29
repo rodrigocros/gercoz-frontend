@@ -124,9 +124,9 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
       });
       setSaved(true);
     } catch (error) {
+      setSaveError(extractApiError(error));
       const fieldErrors = extractFieldErrors(error);
-      const entries = Object.entries(fieldErrors);
-      const outputEntries = entries.filter(
+      const outputEntries = Object.entries(fieldErrors).filter(
         ([key]) =>
           key === 'allocationMethod' ||
           key === 'outputs' ||
@@ -134,10 +134,6 @@ export default function DraftEditor({ sheetId, revisionId }: DraftEditorProps) {
       );
       if (outputEntries.length > 0) {
         setOutputFieldErrors(Object.fromEntries(outputEntries));
-      }
-      const hasUnmapped = outputEntries.length < entries.length;
-      if (entries.length === 0 || hasUnmapped) {
-        setSaveError(extractApiError(error));
       }
     }
   };

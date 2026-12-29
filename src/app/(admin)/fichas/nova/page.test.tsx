@@ -72,7 +72,7 @@ describe('NovaFichaPage', () => {
     expect(mockPush).toHaveBeenCalledWith('/fichas/s9/revisoes/r9');
   });
 
-  it('copia a última revisão aprovada quando vem ?copiar=', async () => {
+  it('copia a última revisão aprovada sem saídas para evitar conflito 409', async () => {
     (useSearchParams as jest.Mock).mockReturnValue(new URLSearchParams('copiar=s1'));
     (useTechnicalSheet as jest.Mock).mockReturnValue({
       data: {
@@ -93,18 +93,13 @@ describe('NovaFichaPage', () => {
           name: 'Peito de frango desfiado (cópia)',
           revision: expect.objectContaining({
             allocationMethod: 'ECONOMIC_VALUE',
-            outputs: [
-              expect.objectContaining({
-                itemId: 'prod-1',
-                plannedQuantity: 3.6,
-                unit: 'KG',
-                isPrimary: true,
-                allocationValue: 12,
-              }),
-            ],
+            outputs: [],
           }),
         }),
       ),
+    );
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith('/fichas/s9/revisoes/r9'),
     );
     expect((useTechnicalSheetRevision as jest.Mock)).toHaveBeenLastCalledWith('s1', 'r1');
   });

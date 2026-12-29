@@ -232,6 +232,28 @@ describe('SheetOutputsEditor', () => {
     ).toBeDisabled();
   });
 
+  it('limpa os valores de rateio ao trocar de método', async () => {
+    const user = userEvent.setup();
+    const { getLatest } = renderEditor(
+      draftWith({
+        allocationMethod: 'WEIGHT_OR_QUANTITY',
+        outputs: [
+          output({ itemId: 'prod-1', allocationValue: '5' }),
+          output({ itemId: 'prod-2', unit: 'UN', allocationValue: '3' }),
+        ],
+      }),
+    );
+
+    await user.click(screen.getByRole('combobox', { name: 'Método de rateio' }));
+    await user.click(await screen.findByRole('option', { name: 'Valor econômico' }));
+
+    expect(getLatest().allocationMethod).toBe('ECONOMIC_VALUE');
+    expect(getLatest().outputs.map((item) => item.allocationValue)).toEqual([
+      '',
+      '',
+    ]);
+  });
+
   it('oferece os métodos de rateio com os rótulos exatos e permite trocar', async () => {
     const user = userEvent.setup();
     const { getLatest } = renderEditor(draftWith());
@@ -391,6 +413,10 @@ describe('SheetOutputsEditor', () => {
         allocationMethod: 'Método de rateio inválido',
         'outputs.0.plannedQuantity':
           'Quantidade prevista deve ser maior que zero',
+        'outputs.0.isPrimary':
+          'Apenas uma saída pode ser marcada como principal',
+        'outputs.0.isByproduct':
+          'Subproduto inválido para esta saída',
       },
     );
 
@@ -398,10 +424,75 @@ describe('SheetOutputsEditor', () => {
     expect(
       screen.getByText('Quantidade prevista deve ser maior que zero'),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText('Apenas uma saída pode ser marcada como principal'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Subproduto inválido para esta saída'),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText('Quantidade prevista 1')).toHaveAttribute(
       'aria-invalid',
       'true',
     );
+  });
+
+  it('mapeia outputs.N do backend para a linha visível correta ignorando linhas sem SKU', () => {
+    renderEditor(
+      draftWith({
+        allocationMethod: 'WEIGHT_OR_QUANTITY',
+        outputs: [
+          output({
+            rowKey: 'blank',
+            itemId: null,
+            plannedQuantity: '',
+          }),
+          output({
+            rowKey: 'valid',
+            itemId: 'prod-1',
+            plannedQuantity: '',
+          }),
+        ],
+      }),
+      {
+        'outputs.0.plannedQuantity':
+          'Quantidade prevista deve ser maior que zero',
+      },
+    );
+
+    expect(screen.getByLabelText('Quantidade prevista 1')).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(screen.getByLabelText('Quantidade prevista 2')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(
+      screen.getAllByText('Quantidade prevista deve ser maior que zero'),
+    ).toHaveLength(1);
+  });
+
+  it('ignora linhas sem SKU na soma e na validação de percentuais', () => {
+    renderEditor(
+      draftWith({
+        allocationMethod: 'PREDEFINED_PERCENTAGE',
+        outputs: [
+          output({
+            rowKey: 'blank',
+            itemId: null,
+            allocationValue: '50',
+          }),
+          output({
+            rowKey: 'valid',
+            itemId: 'prod-1',
+            allocationValue: '100',
+          }),
+        ],
+      }),
+    );
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText(/Soma dos percentuais/)).toHaveTextContent('100');
   });
 
   it('atualiza quantidade, custo específico, valor de rateio e observações', () => {

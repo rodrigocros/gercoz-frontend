@@ -283,12 +283,12 @@ const buildAllergenPayload = (
   return payload;
 };
 
-const buildOutputPayload = (
-  output: DraftOutput,
-  index: number,
-): SheetOutputPayload | null => {
-  if (!output.itemId) return null;
+type OutputWithItem = DraftOutput & { itemId: string };
 
+const buildOutputPayload = (
+  output: OutputWithItem,
+  index: number,
+): SheetOutputPayload => {
   const plannedQuantity = parseDecimal(output.plannedQuantity) ?? 0;
   const payload: SheetOutputPayload = {
     itemId: output.itemId,
@@ -322,8 +322,8 @@ export const buildRevisionPayload = (draft: DraftState): RevisionPayload => {
       .map(buildItemPayload)
       .filter((item): item is RevisionItemPayload => item !== null),
     outputs: draft.outputs
-      .map((output, index) => buildOutputPayload(output, index))
-      .filter((output): output is SheetOutputPayload => output !== null),
+      .filter((output): output is OutputWithItem => Boolean(output.itemId))
+      .map((output, index) => buildOutputPayload(output, index)),
     steps: draft.steps
       .filter((step) => step.procedure.trim() !== '')
       .map(buildStepPayload),
@@ -414,17 +414,22 @@ export const sheetOutputConflicts = (
   draft: DraftState,
 ): SheetOutputConflict[] => {
   if (draft.allocationMethod !== 'PREDEFINED_PERCENTAGE') return [];
-  if (draft.outputs.length === 0) return [];
+
+  const outputEntries = draft.outputs
+    .map((output, draftIndex) => ({ output, draftIndex }))
+    .filter(({ output }) => Boolean(output.itemId));
+  if (outputEntries.length === 0) return [];
 
   const conflicts: SheetOutputConflict[] = [];
   let sum = 0;
   let invalid = false;
   let nonByproductCount = 0;
 
-  draft.outputs.forEach((output, index) => {
-    const row = index + 1;
-    const value = parseDecimal(output.allocationValue);
+  outputEntries.forEach(({ output, draftIndex }) => {
+    const row = draftIndex + 1;
+    if (!output.isByproduct) nonByproductCount += 1;
 
+    const value = parseDecimal(output.allocationValue);
     if (value === undefined) {
       invalid = true;
       conflicts.push({
@@ -441,11 +446,10 @@ export const sheetOutputConflicts = (
       });
       return;
     }
-    if (!output.isByproduct) {
-      nonByproductCount += 1;
-      sum += value;
-    }
+    if (!output.isByproduct) sum += value;
   });
+
+  if (invalid) return conflicts;
 
   if (nonByproductCount === 0) {
     conflicts.push({
@@ -455,10 +459,7 @@ export const sheetOutputConflicts = (
     return conflicts;
   }
 
-  if (
-    !invalid &&
-    Math.abs(sum - 100) > PERCENTAGE_TOLERANCE + 1e-9
-  ) {
+  if (Math.abs(sum - 100) > PERCENTAGE_TOLERANCE + 1e-9) {
     conflicts.push({
       message: `Soma dos percentuais das saídas deve ser 100% (atual: ${round6(sum)}%)`,
     });

@@ -30,7 +30,7 @@ describe('buildCopyPayload', () => {
     ]);
   });
 
-  it('copia allocationMethod e saídas planejadas sem ids', () => {
+  it('mantém allocationMethod mas não copia saídas ao duplicar ficha (evita conflito 409)', () => {
     const payload = buildCopyPayload(sheet, {
       ...revision,
       allocationMethod: 'PREDEFINED_PERCENTAGE',
@@ -51,16 +51,8 @@ describe('buildCopyPayload', () => {
     } as unknown as TechnicalSheetRevision);
 
     expect(payload.revision.allocationMethod).toBe('PREDEFINED_PERCENTAGE');
-    expect(payload.revision.outputs).toEqual([
-      {
-        itemId: 'prod-1', plannedQuantity: 3.6, unit: 'KG', isPrimary: true,
-        isByproduct: false, specificUnitCost: 1.5, allocationValue: 100,
-        sortOrder: 0, notes: 'Principal',
-      },
-      {
-        itemId: 'prod-2', plannedQuantity: 1, unit: 'UN', isPrimary: false,
-        isByproduct: true, specificUnitCost: 0, sortOrder: 1,
-      },
-    ]);
+    expect(payload.revision.outputs).toEqual([]);
+    expect(payload.revision.items).toHaveLength(1);
+    expect(payload.revision.steps).toHaveLength(1);
   });
 });

@@ -5,7 +5,6 @@ import type {
   RevisionStepPayload,
   SheetAllergen,
   SheetItem,
-  SheetOutputPayload,
   SheetStep,
   TechnicalSheetDetail,
   TechnicalSheetRevision,
@@ -87,29 +86,6 @@ const toAllergenPayload = (
   return payload;
 };
 
-const toOutputPayload = (
-  output: NonNullable<TechnicalSheetRevision['outputs']>[number],
-): SheetOutputPayload => {
-  const payload: SheetOutputPayload = {
-    itemId: output.itemId,
-    plannedQuantity: Number(output.plannedQuantity),
-    unit: output.unit,
-    isPrimary: output.isPrimary,
-    isByproduct: output.isByproduct,
-    specificUnitCost: Number(output.specificUnitCost ?? 0),
-    sortOrder: output.sortOrder,
-  };
-
-  if (output.allocationValue !== null && output.allocationValue !== undefined) {
-    payload.allocationValue = Number(output.allocationValue);
-  }
-
-  const notes = textOrUndefined(output.notes);
-  if (notes) payload.notes = notes;
-
-  return payload;
-};
-
 export const buildCopyPayload = (
   sheet: TechnicalSheetDetail,
   revision: TechnicalSheetRevision,
@@ -141,11 +117,9 @@ export const buildCopyPayload = (
   if (notes) payload.notes = notes;
 
   payload.items = (revision.items ?? []).map(toItemPayload);
-  if ((revision.outputs ?? []).length > 0) {
-    payload.outputs = [...(revision.outputs ?? [])]
-      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-      .map(toOutputPayload);
-  }
+  // Saídas não são copiadas: o backend garante um único SKU de saída ativo
+  // entre fichas, então a nova ficha começa sem saídas para o usuário definir.
+  payload.outputs = [];
   payload.steps = (revision.steps ?? []).map(toStepPayload);
   payload.allergens = (revision.allergens ?? []).map(toAllergenPayload);
 
