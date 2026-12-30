@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactNode } from 'react';
 import {
+  fetchAllocationPreview,
   useAddConsumption,
   useAddControl,
   useAllocationPreview,
@@ -69,6 +70,20 @@ describe('use-production (leitura)', () => {
     renderHook(() => useApprovedRevisions(), { wrapper });
     await waitFor(() =>
       expect(api.get).toHaveBeenCalledWith('/technical-sheets/revisions/approved'),
+    );
+  });
+
+  it('busca a prévia de rateio sob demanda para a revisão do fechamento', async () => {
+    const data = { outputs: [] };
+    (api.post as jest.Mock).mockResolvedValueOnce({ data });
+    const input = {
+      packagingCost: 1.5,
+      outputs: [{ sheetOutputId: 'so-1', goodQuantity: 7.5 }],
+    };
+    await expect(fetchAllocationPreview('o1', input)).resolves.toBe(data);
+    expect(api.post).toHaveBeenCalledWith(
+      '/production/orders/o1/allocation-preview',
+      input,
     );
   });
 

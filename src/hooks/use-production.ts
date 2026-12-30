@@ -184,6 +184,14 @@ export const useCloseProductionOrder = () => {
   });
 };
 
+export const fetchAllocationPreview = (
+  id: string,
+  input: CloseProductionOrderInput,
+): Promise<CloseAllocationPreview> =>
+  api
+    .post(`/production/orders/${id}/allocation-preview`, input)
+    .then((r) => r.data);
+
 export const useAllocationPreview = (
   id: string,
   input: CloseProductionOrderInput | null,
@@ -191,10 +199,12 @@ export const useAllocationPreview = (
 ) =>
   useQuery<CloseAllocationPreview>({
     queryKey: ['production', 'orders', id, 'allocation-preview', input],
-    queryFn: () =>
-      api
-        .post(`/production/orders/${id}/allocation-preview`, input)
-        .then((r) => r.data),
+    queryFn: () => {
+      if (!input) {
+        return Promise.reject(new Error('Prévia de rateio sem entrada'));
+      }
+      return fetchAllocationPreview(id, input);
+    },
     enabled: !!id && enabled && input !== null,
     retry: false,
   });

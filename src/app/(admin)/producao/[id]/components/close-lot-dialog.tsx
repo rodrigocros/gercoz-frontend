@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  fetchAllocationPreview,
   useAllocationPreview,
   useCloseProductionOrder,
   useConsumptionPreview,
@@ -33,6 +34,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { Unit } from '@/types/technical-sheet';
 import type {
+  CloseAllocationPreview,
   CloseAllocationPreviewOutput,
   CloseLotValues,
   CloseProductionOrderInput,
@@ -126,17 +128,26 @@ export default function CloseLotDialog({
   const [confirmDivergence, setConfirmDivergence] = useState(false);
   const [debouncedPreviewInput, setDebouncedPreviewInput] =
     useState<CloseProductionOrderInput | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [confirmedPreview, setConfirmedPreview] = useState<{
+    inputKey: string;
+    data: CloseAllocationPreview;
+  } | null>(null);
+  const reviewRequestId = useRef(0);
 
   const snapshotSignature = outputSnapshotSignature(order);
 
   useEffect(() => {
     if (open) {
+      reviewRequestId.current += 1;
       setValues(initialCloseLotValues(order));
       setErrors({ outputs: {} });
       setError(null);
       setConfirmOpen(false);
       setConfirmDivergence(false);
       setDebouncedPreviewInput(null);
+      setReviewing(false);
+      setConfirmedPreview(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, snapshotSignature]);
@@ -149,6 +160,14 @@ export default function CloseLotDialog({
 
   const previewInput = buildAllocationPreviewInput(values, outputs);
   const previewInputKey = previewInput ? JSON.stringify(previewInput) : '';
+  const latestPreviewInputKey = useRef(previewInputKey);
+  latestPreviewInputKey.current = previewInputKey;
+
+  useEffect(() => {
+    reviewRequestId.current += 1;
+    setConfirmedPreview(null);
+    setReviewing(false);
+  }, [previewInputKey]);
 
   useEffect(() => {
     if (!open || !previewInputKey) {
@@ -171,6 +190,10 @@ export default function CloseLotDialog({
   const allocation = allocationPreview.isError
     ? undefined
     : allocationPreview.data;
+  const confirmedAllocation =
+    confirmOpen && confirmedPreview?.inputKey === previewInputKey
+      ? confirmedPreview.data
+      : undefined;
 
   const previewItems = preview.data?.items ?? [];
   const blockedByZeroConsumption =
@@ -209,8 +232,9 @@ export default function CloseLotDialog({
     if (error) setError(null);
   };
 
-  const handleReview = () => {
+  const handleReview = async () => {
     setError(null);
+    if (reviewing) return;
     if (preview.isLoading || preview.isError || blockedByZeroConsumption) return;
     const nextErrors = validateCloseLot(values, outputs);
     setErrors(nextErrors);
@@ -224,28 +248,56 @@ export default function CloseLotDialog({
       setError('Confirme o consumo divergente do previsto para fechar o lote.');
       return;
     }
-    if (
-      previewInput &&
-      previewInputKey !==
-        (debouncedPreviewInput ? JSON.stringify(debouncedPreviewInput) : '')
-    ) {
-      setDebouncedPreviewInput(previewInput);
+    if (!previewInput) {
+      setError(
+        'Informe quantidades e custos válidos para calcular o custo final por saída.',
+      );
+      return;
     }
-    setConfirmOpen(true);
+    const inputKey = JSON.stringify(previewInput);
+    const requestId = reviewRequestId.current + 1;
+    reviewRequestId.current = requestId;
+    setDebouncedPreviewInput(previewInput);
+    setConfirmedPreview(null);
+    setReviewing(true);
+    try {
+      const data = await fetchAllocationPreview(order.id, previewInput);
+      if (requestId !== reviewRequestId.current) return;
+      if (latestPreviewInputKey.current !== inputKey) return;
+      setConfirmedPreview({ inputKey, data });
+      setConfirmOpen(true);
+    } catch (err) {
+      if (requestId !== reviewRequestId.current) return;
+      if (latestPreviewInputKey.current !== inputKey) return;
+      setConfirmedPreview(null);
+      setError(
+        `Não foi possível calcular o custo final por saída: ${extractApiError(err)}`,
+      );
+    } finally {
+      if (requestId === reviewRequestId.current) setReviewing(false);
+    }
   };
 
   const handleConfirm = async () => {
     setError(null);
+    if (!confirmedAllocation) {
+      setError(
+        'Recalcule o custo final por saída antes de confirmar o fechamento.',
+      );
+      return;
+    }
     try {
       await close.mutateAsync({
         id: order.id,
         ...buildCloseLotInput(values, outputs, confirmDivergence),
       });
       setConfirmOpen(false);
+      setConfirmedPreview(null);
       onOpenChange(false);
     } catch (err) {
       setError(extractApiError(err));
       if (isConflictError(err)) {
+        setConfirmedPreview(null);
         onConflict?.();
         preview.refetch?.();
       }
@@ -544,6 +596,12 @@ export default function CloseLotDialog({
             onChange={(value) => updateTopField('notes', value)}
           />
 
+          {reviewing ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              Calculando custo final para confirmar...
+            </p>
+          ) : null}
+
           {error && !confirmOpen ? (
             <p role="alert" className="text-sm text-destructive">
               {error}
@@ -557,8 +615,10 @@ export default function CloseLotDialog({
                 close.isPending ||
                 preview.isLoading ||
                 preview.isError ||
-                blockedByZeroConsumption
+                blockedByZeroConsumption ||
+                reviewing
               }
+              aria-busy={reviewing}
               onClick={handleReview}
             >
               Fechar lote
@@ -575,20 +635,22 @@ export default function CloseLotDialog({
             <span className="block">
               O lote não poderá mais receber consumo.
             </span>
-            {allocation ? (
+            {confirmedAllocation ? (
               <span
                 aria-label="Resumo de custos do fechamento"
                 className="block space-y-1 text-xs"
               >
                 <span className="block">
-                  Custo total: {formatBRL(allocation.totalCost)} · Total
-                  rateado: {formatBRL(allocation.totalAllocated)}
+                  Custo total: {formatBRL(confirmedAllocation.totalCost)} ·
+                  Total rateado:{' '}
+                  {formatBRL(confirmedAllocation.totalAllocated)}
                 </span>
                 <span className="block">
-                  Perda anormal: {formatBRL(allocation.abnormalLossCost)} ·
-                  Descarte: {formatBRL(allocation.wasteCost)}
+                  Perda anormal:{' '}
+                  {formatBRL(confirmedAllocation.abnormalLossCost)} · Descarte:{' '}
+                  {formatBRL(confirmedAllocation.wasteCost)}
                 </span>
-                {allocation.outputs.map((output) => (
+                {confirmedAllocation.outputs.map((output) => (
                   <span key={output.sheetOutputId} className="block">
                     {output.itemName}: boa {formatBRL(output.goodCost)} ·{' '}
                     {formatBRL(output.unitCost)} /{' '}
@@ -598,20 +660,19 @@ export default function CloseLotDialog({
                   </span>
                 ))}
               </span>
-            ) : allocationPreview.isError ? (
-              <span className="block text-xs text-destructive">
-                Custo final indisponível
-              </span>
             ) : (
-              <span className="block text-xs text-muted-foreground">
-                Calculando custo final...
+              <span className="block text-xs text-destructive">
+                Custo final indisponível para os valores atuais. Recalcule o
+                fechamento.
               </span>
             )}
           </span>
         }
         confirmLabel="Fechar"
         error={error ?? undefined}
-        confirmDisabled={close.isPending}
+        confirmDisabled={
+          close.isPending || reviewing || !confirmedAllocation
+        }
         onConfirm={handleConfirm}
         onOpenChange={setConfirmOpen}
       />

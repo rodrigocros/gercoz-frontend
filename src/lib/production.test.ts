@@ -6,7 +6,8 @@ import {
   buildPlanningInput, calculatedLeftover, convertQuantity,
   formatAttainment, formatDeviation,
   initialCloseLotValues, initialOutputValuesForOrder,
-  isOutOfLimits, leftoverPolicyLabel, outputSnapshotSignature,
+  isOutOfLimits, leftoverPolicyLabel, outputLossReasons,
+  outputSnapshotSignature,
   planningMetaConsistent, planningMetaInput,
   productionStatusLabel, productionStatusVariant, suggestedLotCode,
   validateClose, validateConsumption, validateControl,
@@ -449,7 +450,7 @@ describe('fechamento e correção por saídas', () => {
       ...overrides,
     }) as ProductionOrderDetail;
 
-  it('mostra zero explícito nas quantidades e pré-preenche o motivo das perdas', () => {
+  it('mostra zero explícito nas quantidades e mantém observações vazias com motivos existentes separados', () => {
     const order = orderFixture({
       outputs: [
         outputFixture({
@@ -502,17 +503,24 @@ describe('fechamento e correção por saídas', () => {
       goodQuantity: '7,5',
       abnormalLossQuantity: '0',
       wasteQuantity: '0',
-      notes: 'Queimou no fundo; Sobrou',
+      notes: '',
     });
     expect(closeValues.outputs['so-2'].goodQuantity).toBe('');
     expect(closeValues.outputs['so-2'].abnormalLossQuantity).toBe('1');
     expect(closeValues.outputs['so-2'].wasteQuantity).toBe('0,5');
-    expect(initialOutputValuesForOrder(order)['so-1'].notes).toBe(
-      'Queimou no fundo; Sobrou',
-    );
+    expect(initialOutputValuesForOrder(order)['so-1'].notes).toBe('');
+    const firstOutput = order.outputs![0];
+    expect(outputLossReasons(order, firstOutput)).toEqual({
+      abnormal: ['Queimou no fundo'],
+      waste: ['Sobrou'],
+    });
+    expect(outputLossReasons(order, order.outputs![1])).toEqual({
+      abnormal: [],
+      waste: [],
+    });
   });
 
-  it('preserva o motivo da perda no payload ao corrigir apenas custos', () => {
+  it('omite observações no payload ao corrigir apenas custos para preservar os motivos existentes', () => {
     const order = orderFixture({
       packagingCost: 10,
       outputs: [
@@ -564,8 +572,8 @@ describe('fechamento e correção por saídas', () => {
       goodQuantity: 7.5,
       abnormalLossQuantity: 0.5,
       wasteQuantity: 1,
-      notes: 'Queimou no fundo',
     });
+    expect(payload.outputs?.[0]).not.toHaveProperty('notes');
   });
 
   it('envia zero explícito ao limpar custos e envia porções rejeitadas ajustadas', () => {
@@ -617,6 +625,61 @@ describe('fechamento e correção por saídas', () => {
     expect(payload.packagingCost).toBe(0);
     expect(payload.otherCosts).toBe(0);
     expect(payload.rejectedPortions).toBe(20);
+  });
+
+  it('envia limpeza explícita de metadados e destinos ao esvaziar campos', () => {
+    const order = orderFixture({
+      packagingCost: 10,
+      otherCosts: 5,
+      rejectedPortions: 2,
+      notes: 'Observação antiga',
+      leftoverDestination: 'Descarte',
+      equipment: 'Forno 1',
+      program: 'P1',
+      gn: 'GN1',
+      batches: 2,
+      shift: 'Noite',
+      team: 'Equipe A',
+      outputs: [
+        outputFixture({
+          goodQuantity: 7.5,
+          abnormalQuantity: 0.5,
+          wasteQuantity: 1,
+        }),
+      ],
+    });
+    const payload = buildCorrectWithOutputsInput(
+      order,
+      {
+        actualWeight: '',
+        actualPortions: '',
+        rejectedPortions: '',
+        leftoverDestination: '',
+        packagingCost: '',
+        otherCosts: '',
+        notes: '',
+        equipment: '',
+        program: '',
+        gn: '',
+        batches: '',
+        shift: '',
+        team: '',
+      },
+      initialOutputValuesForOrder(order),
+    );
+    expect(payload).toMatchObject({
+      packagingCost: 0,
+      otherCosts: 0,
+      rejectedPortions: 0,
+      notes: '',
+      leftoverDestination: '',
+      equipment: '',
+      program: '',
+      gn: '',
+      batches: null,
+      shift: '',
+      team: '',
+    });
   });
 
   it('valida porções rejeitadas na correção por saída', () => {
@@ -683,18 +746,37 @@ describe('fechamento e correção por saídas', () => {
     });
   });
 
-  it('detecta mudança no snapshot das saídas', () => {
+  it('detecta mudança em qualquer campo mutável do snapshot do lote', () => {
     const base = orderFixture();
-    expect(outputSnapshotSignature(base)).toBe(outputSnapshotSignature(base));
-    expect(outputSnapshotSignature(base)).not.toBe(
+    const baseSignature = outputSnapshotSignature(base);
+    expect(outputSnapshotSignature(base)).toBe(baseSignature);
+    expect(
       outputSnapshotSignature({
         ...base,
         outputs: [outputFixture({ plannedQuantity: 9 })],
       }),
+    ).not.toBe(baseSignature);
+    expect(outputSnapshotSignature({ ...base, id: 'o2' })).not.toBe(
+      baseSignature,
     );
-    expect(outputSnapshotSignature(base)).not.toBe(
-      outputSnapshotSignature({ ...base, id: 'o2' }),
-    );
+    const changes: Partial<ProductionOrderDetail>[] = [
+      { packagingCost: 10 },
+      { otherCosts: 5 },
+      { rejectedPortions: 2 },
+      { notes: 'Nova observação' },
+      { equipment: 'Forno 2' },
+      { program: 'P2' },
+      { gn: 'GN2' },
+      { batches: 3 },
+      { shift: 'Manhã' },
+      { team: 'Equipe B' },
+      { leftoverDestination: 'Descarte' },
+    ];
+    for (const change of changes) {
+      expect(outputSnapshotSignature({ ...base, ...change })).not.toBe(
+        baseSignature,
+      );
+    }
   });
 
   it('codifica payload de fechamento por saídas com notas e zero válido', () => {

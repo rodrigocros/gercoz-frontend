@@ -417,7 +417,7 @@ export interface CorrectProductionOrderInput extends CloseProductionOrderInput {
   equipment?: string;
   program?: string;
   gn?: string;
-  batches?: number;
+  batches?: number | null;
   shift?: string;
   team?: string;
 }

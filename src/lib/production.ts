@@ -656,20 +656,33 @@ const formatOutputQuantityInput = (
 const formatDecimalInputValue = (value: number | null): string =>
   value === null ? '' : String(value).replace('.', ',');
 
-const outputLossNotes = (
+export interface OutputLossReasons {
+  abnormal: string[];
+  waste: string[];
+}
+
+export const outputLossReasons = (
   order: Pick<ProductionOrderDetail, 'losses'>,
   output: ProductionOutputDetail,
-): string => {
-  const reasons: string[] = [];
+): OutputLossReasons => {
+  const abnormal: string[] = [];
+  const waste: string[] = [];
   for (const loss of order.losses ?? []) {
     const matchesOutput =
       loss.productionOutputId === output.id ||
       (loss.productionOutputId === null && loss.itemId === output.itemId);
     if (!matchesOutput) continue;
     const reason = loss.reason?.trim();
-    if (reason && !reasons.includes(reason)) reasons.push(reason);
+    if (!reason) continue;
+    const bucket =
+      loss.kind === 'ABNORMAL_LOSS'
+        ? abnormal
+        : loss.kind === 'WASTE'
+          ? waste
+          : null;
+    if (bucket && !bucket.includes(reason)) bucket.push(reason);
   }
-  return reasons.join('; ');
+  return { abnormal, waste };
 };
 
 const initialOutputValues = (
@@ -681,7 +694,7 @@ const initialOutputValues = (
       goodQuantity: formatOutputQuantityInput(output.goodQuantity),
       abnormalLossQuantity: formatOutputQuantityInput(output.abnormalQuantity),
       wasteQuantity: formatOutputQuantityInput(output.wasteQuantity),
-      notes: outputLossNotes(order, output),
+      notes: '',
     };
   }
   return values;
@@ -701,9 +714,25 @@ export const initialOutputValuesForOrder = (
   order: ProductionOrderDetail,
 ): OutputValues => initialOutputValues(order);
 
-export const outputSnapshotSignature = (
-  order: Pick<ProductionOrderDetail, 'id' | 'outputs'>,
-): string => {
+type SnapshotOrderFields = Pick<ProductionOrderDetail, 'id' | 'outputs'> &
+  Partial<
+    Pick<
+      ProductionOrderDetail,
+      | 'leftoverDestination'
+      | 'packagingCost'
+      | 'otherCosts'
+      | 'rejectedPortions'
+      | 'notes'
+      | 'equipment'
+      | 'program'
+      | 'gn'
+      | 'batches'
+      | 'shift'
+      | 'team'
+    >
+  >;
+
+export const outputSnapshotSignature = (order: SnapshotOrderFields): string => {
   const outputs = [...(order.outputs ?? [])]
     .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
     .map((output) =>
@@ -721,7 +750,20 @@ export const outputSnapshotSignature = (
       ].join(':'),
     )
     .join('|');
-  return `${order.id}#${outputs}`;
+  const fields = [
+    order.leftoverDestination ?? '',
+    order.packagingCost ?? '',
+    order.otherCosts ?? '',
+    order.rejectedPortions ?? '',
+    order.notes ?? '',
+    order.equipment ?? '',
+    order.program ?? '',
+    order.gn ?? '',
+    order.batches ?? '',
+    order.shift ?? '',
+    order.team ?? '',
+  ].join('#');
+  return `${order.id}#${fields}#${outputs}`;
 };
 
 export type OutputFieldErrors = Partial<
@@ -937,9 +979,86 @@ export const validateCorrectWithOutputs = (
   return errors;
 };
 
+type CorrectOrderFields = Pick<ProductionOrderDetail, 'version'> &
+  Partial<
+    Pick<
+      ProductionOrderDetail,
+      | 'packagingCost'
+      | 'otherCosts'
+      | 'rejectedPortions'
+      | 'notes'
+      | 'leftoverDestination'
+      | 'equipment'
+      | 'program'
+      | 'gn'
+      | 'batches'
+      | 'shift'
+      | 'team'
+    >
+  >;
+
+const applyCorrectClearingFields = (
+  input: CorrectProductionOrderInput,
+  order: CorrectOrderFields,
+  values: CorrectValues,
+): void => {
+  const setText = (
+    field:
+      | 'notes'
+      | 'leftoverDestination'
+      | 'equipment'
+      | 'program'
+      | 'gn'
+      | 'shift'
+      | 'team',
+    raw: string,
+  ) => {
+    const trimmed = raw.trim();
+    if (trimmed) input[field] = trimmed;
+    else if (order[field]) input[field] = '';
+  };
+
+  if (values.packagingCost.trim()) {
+    const packaging = parseDecimal(values.packagingCost);
+    if (packaging !== undefined) input.packagingCost = packaging;
+  } else {
+    input.packagingCost = 0;
+  }
+  if (values.otherCosts.trim()) {
+    const other = parseDecimal(values.otherCosts);
+    if (other !== undefined) input.otherCosts = other;
+  } else {
+    input.otherCosts = 0;
+  }
+
+  const rejectedText = values.rejectedPortions.trim();
+  if (rejectedText) {
+    const rejected = parseInteger(rejectedText);
+    if (rejected !== undefined) input.rejectedPortions = rejected;
+  } else if (order.rejectedPortions) {
+    input.rejectedPortions = 0;
+  }
+
+  setText('notes', values.notes);
+  setText('leftoverDestination', values.leftoverDestination);
+  setText('equipment', values.equipment);
+  setText('program', values.program);
+  setText('gn', values.gn);
+  setText('shift', values.shift);
+  setText('team', values.team);
+
+  const batchesText = values.batches.trim();
+  if (batchesText) {
+    const batches = parseInteger(batchesText);
+    if (batches !== undefined) input.batches = batches;
+  } else if (order.batches !== null && order.batches !== undefined) {
+    input.batches = null;
+  }
+};
+
 export const buildCorrectWithOutputsInput = (
   order: Pick<ProductionOrderDetail, 'version' | 'outputs'> &
-    Partial<Pick<ProductionOrderDetail, 'packagingCost' | 'otherCosts'>>,
+    Omit<CorrectOrderFields, 'version'>,
   values: CorrectValues,
   outputValues: OutputValues,
 ): CorrectProductionOrderInput => {
@@ -948,38 +1067,7 @@ export const buildCorrectWithOutputsInput = (
     version: order.version,
     outputs: buildOutputsPayload(outputs, outputValues),
   };
-
-  const packagingText = values.packagingCost.trim();
-  if (packagingText) {
-    const packaging = parseDecimal(packagingText);
-    if (packaging !== undefined) input.packagingCost = packaging;
-  } else if (order.packagingCost) {
-    input.packagingCost = 0;
-  }
-  const otherText = values.otherCosts.trim();
-  if (otherText) {
-    const other = parseDecimal(otherText);
-    if (other !== undefined) input.otherCosts = other;
-  } else if (order.otherCosts) {
-    input.otherCosts = 0;
-  }
-  const rejectedText = values.rejectedPortions.trim();
-  if (rejectedText) {
-    const rejected = parseInteger(rejectedText);
-    if (rejected !== undefined) input.rejectedPortions = rejected;
-  }
-  if (values.notes.trim()) input.notes = values.notes.trim();
-  if (values.leftoverDestination.trim()) {
-    input.leftoverDestination = values.leftoverDestination.trim();
-  }
-  if (values.equipment.trim()) input.equipment = values.equipment.trim();
-  if (values.program.trim()) input.program = values.program.trim();
-  if (values.gn.trim()) input.gn = values.gn.trim();
-  const batches = parseInteger(values.batches);
-  if (batches !== undefined) input.batches = batches;
-  if (values.shift.trim()) input.shift = values.shift.trim();
-  if (values.team.trim()) input.team = values.team.trim();
-
+  applyCorrectClearingFields(input, order, values);
   return input;
 };
 
@@ -1000,23 +1088,13 @@ export const validateCorrect = (
 };
 
 export const buildCorrectInput = (
-  order: Pick<ProductionOrderDetail, 'version'>,
+  order: CorrectOrderFields,
   values: CorrectValues,
 ): CorrectProductionOrderInput => {
   const input: CorrectProductionOrderInput = {
     version: order.version,
     ...buildCloseInput(values),
   };
-
-  if (values.equipment.trim()) input.equipment = values.equipment.trim();
-  if (values.program.trim()) input.program = values.program.trim();
-  if (values.gn.trim()) input.gn = values.gn.trim();
-
-  const batches = parseInteger(values.batches);
-  if (batches !== undefined) input.batches = batches;
-
-  if (values.shift.trim()) input.shift = values.shift.trim();
-  if (values.team.trim()) input.team = values.team.trim();
-
+  applyCorrectClearingFields(input, order, values);
   return input;
 };

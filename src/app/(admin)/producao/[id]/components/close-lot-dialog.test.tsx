@@ -1,7 +1,8 @@
 import userEvent from '@testing-library/user-event';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import CloseLotDialog from './close-lot-dialog';
 import {
+  fetchAllocationPreview,
   useAllocationPreview,
   useCloseProductionOrder,
   useConsumptionPreview,
@@ -13,6 +14,7 @@ import type {
 } from '@/types/production';
 
 jest.mock('@/hooks/use-production', () => ({
+  fetchAllocationPreview: jest.fn(),
   useAllocationPreview: jest.fn(),
   useCloseProductionOrder: jest.fn(),
   useConsumptionPreview: jest.fn(),
@@ -20,6 +22,7 @@ jest.mock('@/hooks/use-production', () => ({
 
 const mockClose = jest.fn();
 const mockAllocationPreview = useAllocationPreview as jest.Mock;
+const mockFetchAllocationPreview = fetchAllocationPreview as jest.Mock;
 
 const order: ProductionOrderDetail = {
   id: 'o1',
@@ -280,6 +283,7 @@ beforeEach(() => {
     refetch: jest.fn(),
   });
   mockAllocationPreview.mockReturnValue(allocationPreviewHook());
+  mockFetchAllocationPreview.mockResolvedValue(allocationPreviewOf());
 });
 
 describe('CloseLotDialog', () => {
@@ -495,6 +499,192 @@ describe('CloseLotDialog', () => {
     ).toBeGreaterThanOrEqual(2);
   });
 
+  it('aguarda a prévia fresca ao revisar e só abre a confirmação depois do sucesso', async () => {
+    let resolvePreview!: (value: CloseAllocationPreview) => void;
+    mockFetchAllocationPreview.mockImplementationOnce(
+      () =>
+        new Promise<CloseAllocationPreview>((resolve) => {
+          resolvePreview = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    render(<CloseLotDialog order={order} open onOpenChange={jest.fn()} />);
+    await user.type(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+      '7,5',
+    );
+    await user.type(
+      screen.getByLabelText('Quantidade boa (l) — Caldo'),
+      '2',
+    );
+    await user.type(screen.getByLabelText('Custo de embalagem'), '1,5');
+    const reviewButton = screen.getByRole('button', { name: 'Fechar lote' });
+    await user.click(reviewButton);
+    expect(reviewButton).toBeDisabled();
+    expect(
+      screen.getByText('Calculando custo final para confirmar...'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/O lote não poderá mais receber consumo/),
+    ).not.toBeInTheDocument();
+    expect(mockFetchAllocationPreview).toHaveBeenCalledWith('o1', {
+      packagingCost: 1.5,
+      outputs: [
+        { sheetOutputId: 'so-1', goodQuantity: 7.5 },
+        { sheetOutputId: 'so-2', goodQuantity: 2 },
+      ],
+    });
+
+    await act(async () => {
+      resolvePreview(
+        allocationPreviewOf({
+          outputs: [
+            {
+              ...allocationPreviewOf().outputs[0],
+              goodCost: 31.5,
+              unitCost: 4.2,
+            },
+            allocationPreviewOf().outputs[1],
+          ],
+          totalCost: 45.5,
+          totalAllocated: 45.5,
+        }),
+      );
+    });
+    expect(
+      await screen.findByText(/Custo total: R\$ 45,50/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Arroz cozido: boa R\$ 31,50 · R\$ 4,20 \/ kg · perda anormal R\$ 2,00 · descarte R\$ 4,00/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Fechar' }),
+    ).not.toBeDisabled();
+  });
+
+  it('bloqueia a confirmação e mostra erro quando a prévia fresca falha', async () => {
+    mockFetchAllocationPreview.mockRejectedValueOnce({
+      response: { data: { message: 'Falha ao calcular rateio' } },
+    });
+    const user = userEvent.setup();
+    render(<CloseLotDialog order={order} open onOpenChange={jest.fn()} />);
+    await user.type(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+      '7,5',
+    );
+    await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Não foi possível calcular o custo final por saída: Falha ao calcular rateio',
+    );
+    expect(
+      screen.queryByText(/O lote não poderá mais receber consumo/),
+    ).not.toBeInTheDocument();
+    expect(mockClose).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('button', { name: 'Fechar lote' }),
+    ).not.toBeDisabled();
+  });
+
+  it('invalida a confirmação se os valores mudarem depois da prévia e bloqueia o envio', async () => {
+    mockClose.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<CloseLotDialog order={order} open onOpenChange={jest.fn()} />);
+    await user.type(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+      '7,5',
+    );
+    await user.type(
+      screen.getByLabelText('Quantidade boa (l) — Caldo'),
+      '2',
+    );
+    await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    expect(
+      await screen.findByText(/Custo total: R\$ 44,00/),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Custo de embalagem'), {
+      target: { value: '2' },
+    });
+    expect(
+      await screen.findByText(
+        /Custo final indisponível para os valores atuais/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fechar' })).toBeDisabled();
+    expect(mockClose).not.toHaveBeenCalled();
+  });
+
+  it('ignora resposta antiga quando os valores mudam durante o cálculo e exige nova revisão', async () => {
+    let resolveFirst!: (value: CloseAllocationPreview) => void;
+    let resolveSecond!: (value: CloseAllocationPreview) => void;
+    mockFetchAllocationPreview
+      .mockImplementationOnce(
+        () =>
+          new Promise<CloseAllocationPreview>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<CloseAllocationPreview>((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+    const user = userEvent.setup();
+    render(<CloseLotDialog order={order} open onOpenChange={jest.fn()} />);
+    await user.type(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+      '7,5',
+    );
+    await user.type(
+      screen.getByLabelText('Quantidade boa (l) — Caldo'),
+      '2',
+    );
+    await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    await user.type(screen.getByLabelText('Custo de embalagem'), '1,5');
+    await act(async () => {
+      resolveFirst(allocationPreviewOf({ totalCost: 44, totalAllocated: 44 }));
+    });
+    expect(
+      screen.queryByText(/O lote não poderá mais receber consumo/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Fechar lote' }),
+    ).not.toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    expect(mockFetchAllocationPreview).toHaveBeenLastCalledWith('o1', {
+      packagingCost: 1.5,
+      outputs: [
+        { sheetOutputId: 'so-1', goodQuantity: 7.5 },
+        { sheetOutputId: 'so-2', goodQuantity: 2 },
+      ],
+    });
+    await act(async () => {
+      resolveSecond(
+        allocationPreviewOf({
+          outputs: [
+            {
+              ...allocationPreviewOf().outputs[0],
+              goodCost: 31.5,
+              unitCost: 4.2,
+            },
+            allocationPreviewOf().outputs[1],
+          ],
+          totalCost: 45.5,
+          totalAllocated: 45.5,
+        }),
+      );
+    });
+    expect(
+      await screen.findByText(/Custo total: R\$ 45,50/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Custo total: R\$ 44,00/),
+    ).not.toBeInTheDocument();
+  });
+
   it('exibe fallback quando a prévia de rateio falha', () => {
     mockAllocationPreview.mockReturnValue(
       allocationPreviewHook({
@@ -549,6 +739,21 @@ describe('CloseLotDialog', () => {
     expect(screen.getByText(/descarte 1 kg/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    expect(
+      await screen.findByText(/O lote não poderá mais receber consumo/),
+    ).toBeInTheDocument();
+    expect(mockFetchAllocationPreview).toHaveBeenCalledWith('o1', {
+      packagingCost: 1.5,
+      outputs: [
+        {
+          sheetOutputId: 'so-1',
+          goodQuantity: 7.5,
+          abnormalLossQuantity: 0.5,
+          wasteQuantity: 1,
+        },
+        { sheetOutputId: 'so-2', goodQuantity: 2 },
+      ],
+    });
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
 
     expect(mockClose).toHaveBeenCalledWith({
@@ -647,6 +852,9 @@ describe('CloseLotDialog', () => {
       screen.getByLabelText('Confirmo fechar com consumo divergente do previsto'),
     );
     await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    expect(
+      await screen.findByText(/O lote não poderá mais receber consumo/),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
     expect(mockClose).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'o1', confirmDivergence: true }),
@@ -684,6 +892,9 @@ describe('CloseLotDialog', () => {
     );
     await user.type(screen.getByLabelText('Quantidade boa (l) — Caldo'), '2');
     await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    expect(
+      await screen.findByText(/O lote não poderá mais receber consumo/),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Só é possível fechar um lote em andamento',

@@ -445,6 +445,9 @@ describe('ProducaoDetalhePage', () => {
     expect(
       await screen.findByRole('dialog', { name: 'fechar-lote' }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'fechar' }),
+    ).not.toBeInTheDocument();
   });
 
   it('abre o diálogo de planejamento', async () => {

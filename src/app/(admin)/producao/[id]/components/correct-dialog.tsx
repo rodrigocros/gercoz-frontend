@@ -8,6 +8,7 @@ import {
   calculatedLeftover,
   initialOutputValuesForOrder,
   outputKey,
+  outputLossReasons,
   outputSnapshotSignature,
   validateCorrect,
   validateCorrectWithOutputs,
@@ -287,6 +288,7 @@ export default function CorrectDialog({
               const entry = outputValues[key] ?? emptyOutputValues();
               const fieldErrors = errors.outputs?.[key] ?? {};
               const unit = UNIT_LABELS[output.unit];
+              const lossReasons = outputLossReasons(order, output);
               return (
                 <section
                   key={output.id}
@@ -328,6 +330,24 @@ export default function CorrectDialog({
                       error={fieldErrors.wasteQuantity}
                     />
                   </div>
+                  {lossReasons.abnormal.length > 0 ||
+                  lossReasons.waste.length > 0 ? (
+                    <div className="space-y-1 rounded-md border bg-muted/40 p-2 text-xs">
+                      <p className="font-medium">Motivos registrados</p>
+                      {lossReasons.abnormal.length > 0 ? (
+                        <p>
+                          Perda anormal: {lossReasons.abnormal.join('; ')}
+                        </p>
+                      ) : null}
+                      {lossReasons.waste.length > 0 ? (
+                        <p>Descarte: {lossReasons.waste.join('; ')}</p>
+                      ) : null}
+                      <p className="text-muted-foreground">
+                        Os motivos existentes são preservados se as
+                        observações ficarem vazias.
+                      </p>
+                    </div>
+                  ) : null}
                   <Field
                     id={`correct-output-${key}-notes`}
                     label={`Motivo/Observações — ${output.itemName}`}

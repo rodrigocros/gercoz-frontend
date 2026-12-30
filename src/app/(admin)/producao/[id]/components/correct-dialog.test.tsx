@@ -214,10 +214,10 @@ describe('CorrectDialog — saídas', () => {
     );
   });
 
-  it('pré-preenche o motivo das perdas e o preserva ao corrigir apenas o custo', async () => {
+  it('exibe motivos existentes separados, mantém observações vazias e os preserva ao corrigir só o custo', async () => {
     mockCorrect.mockResolvedValue({});
     const user = userEvent.setup();
-    const withLoss: ProductionOrderDetail = {
+    const withLosses: ProductionOrderDetail = {
       ...closedWithOutputs,
       losses: [
         {
@@ -233,14 +233,29 @@ describe('CorrectDialog — saídas', () => {
           createdBy: 'u1',
           createdAt: '2026-12-14T12:00:00.000Z',
         },
+        {
+          id: 'loss-2',
+          productionOutputId: 'po-1',
+          itemId: 'item-1',
+          itemName: 'Arroz cozido',
+          kind: 'WASTE',
+          quantity: 1,
+          unit: 'KG',
+          costValue: 4,
+          reason: 'Sobrou',
+          createdBy: 'u1',
+          createdAt: '2026-12-14T12:00:00.000Z',
+        },
       ],
     };
     render(
-      <CorrectDialog order={withLoss} open onOpenChange={jest.fn()} />,
+      <CorrectDialog order={withLosses} open onOpenChange={jest.fn()} />,
     );
     expect(
       screen.getByLabelText('Motivo/Observações — Arroz cozido'),
-    ).toHaveValue('Queimou no fundo');
+    ).toHaveValue('');
+    expect(screen.getByText('Perda anormal: Queimou no fundo')).toBeInTheDocument();
+    expect(screen.getByText('Descarte: Sobrou')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Custo de embalagem'), '12');
     await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
     expect(mockCorrect).toHaveBeenCalledWith(
@@ -254,9 +269,29 @@ describe('CorrectDialog — saídas', () => {
             goodQuantity: 7.5,
             abnormalLossQuantity: 0.5,
             wasteQuantity: 1,
-            notes: 'Queimou no fundo',
           },
         ],
+      }),
+    );
+    expect(mockCorrect.mock.calls[0][0].outputs[0]).not.toHaveProperty(
+      'notes',
+    );
+  });
+
+  it('envia nova observação explicitamente quando digitada', async () => {
+    mockCorrect.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(
+      <CorrectDialog order={closedWithOutputs} open onOpenChange={jest.fn()} />,
+    );
+    await user.type(
+      screen.getByLabelText('Motivo/Observações — Arroz cozido'),
+      'Novo motivo',
+    );
+    await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(mockCorrect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outputs: [expect.objectContaining({ notes: 'Novo motivo' })],
       }),
     );
   });
@@ -286,6 +321,84 @@ describe('CorrectDialog — saídas', () => {
         otherCosts: 0,
       }),
     );
+  });
+
+  it('envia limpeza explícita de metadados e destino ao esvaziar campos', async () => {
+    mockCorrect.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(
+      <CorrectDialog
+        order={{
+          ...closedWithOutputs,
+          packagingCost: 10,
+          otherCosts: 5,
+          notes: 'Observação antiga',
+          leftoverDestination: 'Descarte',
+          equipment: 'Forno 1',
+          program: 'P1',
+          gn: 'GN1',
+          batches: 2,
+          shift: 'Noite',
+          team: 'Equipe A',
+        }}
+        open
+        onOpenChange={jest.fn()}
+      />,
+    );
+    for (const label of [
+      'Custo de embalagem',
+      'Outros custos',
+      'Observações',
+      'Destino da sobra',
+      'Equipamento',
+      'Programa',
+      'GN',
+      'Bateladas',
+      'Turno',
+      'Equipe',
+    ]) {
+      await user.clear(screen.getByLabelText(label));
+    }
+    await user.click(screen.getByRole('button', { name: 'Salvar correção' }));
+    expect(mockCorrect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'o1',
+        version: 4,
+        packagingCost: 0,
+        otherCosts: 0,
+        notes: '',
+        leftoverDestination: '',
+        equipment: '',
+        program: '',
+        gn: '',
+        batches: null,
+        shift: '',
+        team: '',
+      }),
+    );
+  });
+
+  it('reinicia o formulário quando campos mutáveis do lote mudam com o diálogo aberto', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <CorrectDialog
+        order={closedWithOutputs}
+        open
+        onOpenChange={jest.fn()}
+      />,
+    );
+    const equipment = screen.getByLabelText('Equipamento');
+    await user.clear(equipment);
+    await user.type(equipment, 'Forno 2');
+    expect(equipment).toHaveValue('Forno 2');
+    rerender(
+      <CorrectDialog
+        order={{ ...closedWithOutputs, equipment: 'Forno 9' }}
+        open
+        onOpenChange={jest.fn()}
+      />,
+    );
+    expect(screen.getByLabelText('Equipamento')).toHaveValue('Forno 9');
   });
 
   it('reinicia o formulário quando as saídas do lote mudam com o diálogo aberto', async () => {
