@@ -123,6 +123,20 @@ export default function PeriodSelector({
     Boolean(range.from && range.to) &&
     range.from > range.to;
 
+  const handleModeChange = (mode: CmvViewMode) => {
+    const current = resolveCmvRange(value);
+    const next: CmvPeriodSelection = { ...value, mode };
+    if (mode === 'daily' || mode === 'weekly') {
+      if (current.from) next.date = current.from;
+    } else if (mode === 'monthly') {
+      if (current.from) next.month = current.from.slice(0, 7);
+    } else if (mode === 'custom') {
+      if (current.from) next.from = current.from;
+      if (current.to) next.to = current.to;
+    }
+    onChange(next);
+  };
+
   return (
     <div className="rounded-lg border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -136,7 +150,7 @@ export default function PeriodSelector({
               key={option.value}
               type="button"
               aria-pressed={value.mode === option.value}
-              onClick={() => onChange({ ...value, mode: option.value })}
+              onClick={() => handleModeChange(option.value)}
               className={cn(
                 'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
                 value.mode === option.value

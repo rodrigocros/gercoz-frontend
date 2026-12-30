@@ -511,22 +511,144 @@ describe('CmvPage', () => {
 
   it('trata vendas canceladas excluídas conforme resultado do backend', () => {
     (useCmvSummary as jest.Mock).mockReturnValue({
-      data: makeSummaryResponse({ salesNet: 1500 }),
+      data: makeSummaryResponse({
+        salesNet: 1500,
+        cmvEfetivo: 450,
+        grossMarginValue: 900,
+        grossMarginPct: 60,
+      }),
       isLoading: false,
       isError: false,
     });
     (useCmvDaily as jest.Mock).mockReturnValue({
-      data: [makeDailyDay({ salesNet: 1500 })],
+      data: [
+        makeDailyDay({
+          salesNet: 1500,
+          breakdown: [
+            {
+              itemId: 'item-frango',
+              label: 'Frango',
+              quantity: 10,
+              salesNet: 1500,
+              cmvTeorico: 300,
+              cmvEfetivoVendas: 450,
+              losses: 0,
+              waste: 0,
+              internalConsumption: 0,
+              abnormalLoss: 0,
+              adjustments: 0,
+            },
+          ],
+        }),
+      ],
+      isLoading: false,
+      isError: false,
+    });
+    (useSalesComposition as jest.Mock).mockReturnValue({
+      data: [
+        {
+          itemId: 'item-frango',
+          name: 'Frango',
+          categoryId: 'cat-1',
+          categoryName: 'Carnes',
+          quantity: 10,
+          salesNet: 1500,
+          cmvTeorico: 300,
+          cmvEfetivoVendas: 450,
+          marginValue: 1050,
+          marginPct: 70,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    });
+
+    render(<CmvPage />);
+
+    expect(screen.getByTestId('summary-vendas-liquidas')).toHaveTextContent(
+      'R$ 1.500,00',
+    );
+    expect(screen.getByTestId('summary-margem-bruta')).toHaveTextContent(
+      'R$ 900,00 (60,0%)',
+    );
+    const day = screen.getByTestId('day-2026-12-01');
+    expect(day).toHaveTextContent('R$ 1.500,00');
+    expect(day).not.toHaveTextContent('R$ 2.000,00');
+    const composition = screen.getByTestId('sales-composition');
+    expect(within(composition).getByText('Frango')).toBeInTheDocument();
+    expect(within(composition).getAllByRole('row')).toHaveLength(2);
+    expect(within(composition).queryByText(/Cancelado/)).not.toBeInTheDocument();
+    expect(within(composition).queryByText(/R\$ 2\.000,00/)).not.toBeInTheDocument();
+  });
+
+  it('mostra dia sem breakdown com mensagem própria mantendo os totais do dia', () => {
+    (useCmvDaily as jest.Mock).mockReturnValue({
+      data: [
+        makeDailyDay({
+          date: '2026-12-03',
+          salesNet: 0,
+          cmvTeorico: 0,
+          cmvEfetivoVendas: 0,
+          breakdown: [],
+        }),
+      ],
       isLoading: false,
       isError: false,
     });
     render(<CmvPage />);
-    expect(screen.getByTestId('summary-vendas-liquidas')).toHaveTextContent(
-      'R$ 1.500,00',
+    const day = screen.getByTestId('day-2026-12-03');
+    expect(day).toHaveTextContent('03/12/2026');
+    expect(day).toHaveTextContent(
+      'Sem movimentações detalhadas neste dia.',
     );
-    expect(screen.getByTestId('day-2026-12-01')).toHaveTextContent(
-      'R$ 1.500,00',
+    expect(day).toHaveTextContent('Vendas líquidas: R$ 0,00');
+  });
+
+  it('suprime consultas quando o intervalo personalizado está invertido', async () => {
+    const user = userEvent.setup();
+    render(<CmvPage />);
+    await user.click(
+      screen.getByRole('button', { name: 'Intervalo personalizado' }),
     );
-    expect(screen.queryByText(/cancelad/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Até'), {
+      target: { value: '2026-12-05' },
+    });
+    fireEvent.change(screen.getByLabelText('De'), {
+      target: { value: '2026-12-20' },
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A data inicial deve ser anterior ou igual à data final',
+    );
+    await waitFor(() =>
+      expect(useCmvSummary).toHaveBeenLastCalledWith({ from: '', to: '' }),
+    );
+    expect(useCmvDaily).toHaveBeenLastCalledWith({
+      from: '',
+      to: '',
+      groupBy: 'item',
+    });
+  });
+
+  it('mostra erros das consultas de composição de vendas e detalhe do período sem estados vazios falsos', () => {
+    (useSalesComposition as jest.Mock).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+    });
+    (useCmvPeriod as jest.Mock).mockReturnValue({
+      data: makePeriodDetail(),
+      isLoading: false,
+      isError: true,
+    });
+    render(<CmvPage />);
+    expect(
+      screen.getByText('Não foi possível carregar a composição de vendas.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Não foi possível carregar o detalhe do período.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Sem vendas no período selecionado.'),
+    ).not.toBeInTheDocument();
   });
 });

@@ -180,13 +180,36 @@ describe('ClosePeriodDialog', () => {
     );
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(mockPreview).toHaveBeenCalledWith('p1'));
+    expect(within(dialog).queryByLabelText('Abertura zero')).not.toBeInTheDocument();
     const confirm = await within(dialog).findByRole('button', {
       name: 'Confirmar fechamento',
     });
     await waitFor(() => expect(confirm).toBeEnabled());
     await user.click(confirm);
     await waitFor(() => expect(mockClose).toHaveBeenCalledWith({ id: 'p1' }));
+    expect(mockClose.mock.calls[0][0]).not.toHaveProperty('openingZero');
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('não exibe Abertura zero quando a abertura já é válida', async () => {
+    mockPreview.mockResolvedValue(
+      makePreview({ opening: { valid: true, source: 'PREVIOUS_CLOSED' } }),
+    );
+    render(
+      <ClosePeriodDialog
+        open
+        period={makePeriod()}
+        onOpenChange={onOpenChange}
+      />,
+    );
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() =>
+      expect(within(dialog).getByText(/Abertura encadeada/)).toBeInTheDocument(),
+    );
+    expect(within(dialog).queryByLabelText('Abertura zero')).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/estoque inicial será considerado zero/i),
+    ).not.toBeInTheDocument();
   });
 
   it('exibe erro 409 inline mantendo o diálogo aberto', async () => {
@@ -220,6 +243,71 @@ describe('ClosePeriodDialog', () => {
     );
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
     expect(mockClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('refaz a prévia após erro 409 mantendo o erro visível e atualizando bloqueios', async () => {
+    const user = userEvent.setup();
+    mockClose.mockRejectedValue({
+      response: {
+        status: 409,
+        data: {
+          message: 'Cobertura incompleta: contagem validada ausente para Leite',
+        },
+      },
+    });
+    mockPreview
+      .mockResolvedValueOnce(makePreview())
+      .mockResolvedValueOnce(
+        makePreview({
+          coverage: {
+            required: 4,
+            counted: 3,
+            estimatedItems: 0,
+            missing: [{ itemId: 'i-leite', name: 'Leite' }],
+            pending: [],
+            estimated: [],
+            percent: 75,
+          },
+          blockers: {
+            canClose: false,
+            missingCoverage: [{ itemId: 'i-leite', name: 'Leite' }],
+            pending: [],
+            openCounts: [],
+          },
+        }),
+      );
+    render(
+      <ClosePeriodDialog
+        open
+        period={makePeriod()}
+        onOpenChange={onOpenChange}
+      />,
+    );
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole('button', { name: 'Confirmar fechamento' }),
+      ).toBeEnabled(),
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Confirmar fechamento' }),
+    );
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Cobertura incompleta: contagem validada ausente para Leite',
+    );
+    await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(within(dialog).getByTestId('preview-blockers')).toHaveTextContent(
+        'Leite',
+      ),
+    );
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'Cobertura incompleta: contagem validada ausente para Leite',
+    );
+    expect(
+      within(dialog).getByRole('button', { name: 'Confirmar fechamento' }),
+    ).toBeDisabled();
   });
 
   it('mostra erro da prévia sem liberar confirmação', async () => {

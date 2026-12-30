@@ -180,6 +180,53 @@ describe('PeriodSelector', () => {
     });
   });
 
+  it('deriva os campos do novo modo a partir do intervalo atual', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    const monthly = {
+      ...createDefaultSelection(),
+      mode: 'monthly' as const,
+      month: '2026-11',
+    };
+    const { rerender } = render(
+      <PeriodSelector value={monthly} onChange={onChange} />,
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Intervalo personalizado' }),
+    );
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        mode: 'custom',
+        from: '2026-11-01',
+        to: '2026-11-30',
+      }),
+    );
+
+    onChange.mockClear();
+    const daily = {
+      ...createDefaultSelection(),
+      mode: 'daily' as const,
+      date: '2026-12-15',
+    };
+    rerender(<PeriodSelector value={daily} onChange={onChange} />);
+    await user.click(screen.getByRole('button', { name: 'Mensal' }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: 'monthly', month: '2026-12' }),
+    );
+
+    onChange.mockClear();
+    rerender(
+      <PeriodSelector
+        value={{ ...daily, mode: 'daily', date: '2026-12-29' }}
+        onChange={onChange}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Semanal' }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: 'weekly', date: '2026-12-29' }),
+    );
+  });
+
   it('não permite intervalo personalizado invertido', () => {
     const onChange = jest.fn();
     const base = createDefaultSelection();

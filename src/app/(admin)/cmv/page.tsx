@@ -375,11 +375,19 @@ function CmvContent({ role }: { role: string }) {
             Carregando composição de vendas...
           </p>
         ) : null}
-        {salesComposition.length === 0 ? (
+        {salesQuery.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            Não foi possível carregar a composição de vendas.
+          </p>
+        ) : null}
+        {!salesQuery.isLoading &&
+        !salesQuery.isError &&
+        salesComposition.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             Sem vendas no período selecionado.
           </p>
-        ) : (
+        ) : null}
+        {!salesQuery.isError && salesComposition.length > 0 ? (
           <div className="overflow-x-auto rounded-lg border bg-card">
             <table className="w-full text-left text-sm">
               <thead>
@@ -411,7 +419,7 @@ function CmvContent({ role }: { role: string }) {
               </tbody>
             </table>
           </div>
-        )}
+        ) : null}
       </section>
 
       <section
@@ -562,6 +570,11 @@ function CmvContent({ role }: { role: string }) {
             {periodDetailQuery.isLoading ? (
               <p role="status" className="text-sm text-muted-foreground">
                 Carregando período...
+              </p>
+            ) : null}
+            {periodDetailQuery.isError ? (
+              <p role="alert" className="text-sm text-destructive">
+                Não foi possível carregar o detalhe do período.
               </p>
             ) : null}
             {periodDetail ? <CmvSnapshotView period={periodDetail} /> : null}

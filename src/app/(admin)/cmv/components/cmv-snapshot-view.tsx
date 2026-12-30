@@ -1,15 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { formatBRL, formatNumber, formatPercent } from '@/lib/number';
 import {
   CMV_CHANNEL_LABELS,
   CMV_CLASS_LABELS,
   CMV_CLASS_ORDER,
+  type ClassBalance,
+  type ClassReconciliation,
+  type CmvClass,
   type CmvImpactKind,
   type CmvPeriodDetail,
   type CmvSnapshot,
+  type CmvSnapshotPayload,
+  type InventoryClassValues,
 } from '@/types/cmv';
 import { formatDateBR, formatDateTimeBR } from '../format';
 
@@ -25,7 +30,181 @@ const IMPACT_KIND_LABELS: Record<CmvImpactKind, string> = {
 const sumClassValues = (
   values: Record<string, { quantity: number; value: number }>,
 ): number =>
-  Object.values(values).reduce((total, entry) => total + entry.value, 0);
+  Object.values(values ?? {}).reduce(
+    (total, entry) => total + Number(entry?.value ?? 0),
+    0,
+  );
+
+const normalizeClassBalance = (
+  value: Partial<ClassBalance> | null | undefined,
+): ClassBalance => ({
+  quantity: Number(value?.quantity ?? 0),
+  value: Number(value?.value ?? 0),
+});
+
+const normalizeClasses = (
+  values: Partial<InventoryClassValues> | null | undefined,
+): InventoryClassValues => {
+  const result = {} as InventoryClassValues;
+  for (const cls of CMV_CLASS_ORDER) {
+    result[cls] = normalizeClassBalance(values?.[cls]);
+  }
+  return result;
+};
+
+const normalizeReconciliation = (
+  value: Partial<ClassReconciliation> | null | undefined,
+): ClassReconciliation => ({
+  openingQuantity: Number(value?.openingQuantity ?? 0),
+  openingValue: Number(value?.openingValue ?? 0),
+  entriesQuantity: Number(value?.entriesQuantity ?? 0),
+  entriesValue: Number(value?.entriesValue ?? 0),
+  exitsQuantity: Number(value?.exitsQuantity ?? 0),
+  exitsValue: Number(value?.exitsValue ?? 0),
+  closingQuantity: Number(value?.closingQuantity ?? 0),
+  closingValue: Number(value?.closingValue ?? 0),
+  deviationQuantity: Number(value?.deviationQuantity ?? 0),
+  deviationValue: Number(value?.deviationValue ?? 0),
+});
+
+const normalizePayload = (
+  raw: Partial<CmvSnapshotPayload> | null | undefined,
+): CmvSnapshotPayload => {
+  const source = raw ?? {};
+  const rawByClass = source.byClass;
+  const byClass = {} as Record<CmvClass, ClassReconciliation>;
+  for (const cls of CMV_CLASS_ORDER) {
+    byClass[cls] = normalizeReconciliation(rawByClass?.[cls]);
+  }
+  const sourceArray = <T,>(value: T[] | undefined | null): T[] =>
+    Array.isArray(value) ? value : [];
+  const coveragePending = sourceArray(source.coverage?.pending).map(
+    (entry) => ({
+      itemId: entry?.itemId ?? '',
+      name: entry?.name ?? 'Item',
+      reason: entry?.reason ?? '',
+    }),
+  );
+  return {
+    period: source.period ?? {
+      id: '',
+      type: 'MONTHLY',
+      periodKey: '',
+      version: 0,
+      startDate: '',
+      endDate: '',
+    },
+    coverage: {
+      required: Number(source.coverage?.required ?? 0),
+      counted: Number(source.coverage?.counted ?? 0),
+      estimatedItems: Number(source.coverage?.estimatedItems ?? 0),
+      pending: coveragePending,
+    },
+    opening: normalizeClasses(source.opening),
+    closing: normalizeClasses(source.closing),
+    purchasesNet: Number(source.purchasesNet ?? 0),
+    conversionCosts: Number(source.conversionCosts ?? 0),
+    production: {
+      inputs: Number(source.production?.inputs ?? 0),
+      outputs: Number(source.production?.outputs ?? 0),
+      wipDelta: Number(source.production?.wipDelta ?? 0),
+      abnormalLoss: Number(source.production?.abnormalLoss ?? 0),
+      waste: Number(source.production?.waste ?? 0),
+    },
+    wipOrders: sourceArray(source.wipOrders),
+    sales: {
+      grossRevenue: Number(source.sales?.grossRevenue ?? 0),
+      discounts: Number(source.sales?.discounts ?? 0),
+      netRevenue: Number(source.sales?.netRevenue ?? 0),
+      orders: Number(source.sales?.orders ?? 0),
+      items: Number(source.sales?.items ?? 0),
+    },
+    cmvTeorico: Number(source.cmvTeorico ?? 0),
+    cmvEfetivoVendas: Number(source.cmvEfetivoVendas ?? 0),
+    losses: {
+      loss: Number(source.losses?.loss ?? 0),
+      waste: Number(source.losses?.waste ?? 0),
+      internalConsumption: Number(source.losses?.internalConsumption ?? 0),
+      abnormalLoss: Number(source.losses?.abnormalLoss ?? 0),
+    },
+    adjustments: {
+      positive: Number(source.adjustments?.positive ?? 0),
+      negative: Number(source.adjustments?.negative ?? 0),
+      netOutflow: Number(source.adjustments?.netOutflow ?? 0),
+    },
+    consumoApuradoInventario: Number(source.consumoApuradoInventario ?? 0),
+    saidasConhecidas: Number(source.saidasConhecidas ?? 0),
+    desvioCmv: Number(source.desvioCmv ?? 0),
+    desvioTeoricoEfetivo: Number(source.desvioTeoricoEfetivo ?? 0),
+    byClass,
+    byCategory: sourceArray(source.byCategory).map((row) => ({
+      categoryId: row?.categoryId ?? null,
+      categoryName: row?.categoryName ?? 'Sem categoria',
+      cmvTeorico: Number(row?.cmvTeorico ?? 0),
+      cmvEfetivoVendas: Number(row?.cmvEfetivoVendas ?? 0),
+      salesNet: Number(row?.salesNet ?? 0),
+      desvio: Number(row?.desvio ?? 0),
+    })),
+    byChannel: sourceArray(source.byChannel).map((row) => ({
+      channel: row?.channel ?? 'MESA',
+      salesNet: Number(row?.salesNet ?? 0),
+      cmvTeorico: Number(row?.cmvTeorico ?? 0),
+      cmvEfetivoVendas: Number(row?.cmvEfetivoVendas ?? 0),
+    })),
+    byItem: sourceArray(source.byItem).map((row) => ({
+      itemId: row?.itemId ?? '',
+      name: row?.name ?? 'Item',
+      categoryId: row?.categoryId ?? null,
+      categoryName: row?.categoryName ?? 'Sem categoria',
+      quantitySold: Number(row?.quantitySold ?? 0),
+      quantity: Number(row?.quantity ?? 0),
+      salesNet: Number(row?.salesNet ?? 0),
+      cmvTeorico: Number(row?.cmvTeorico ?? 0),
+      cmvEfetivoVendas: Number(row?.cmvEfetivoVendas ?? 0),
+      losses: Number(row?.losses ?? 0),
+      waste: Number(row?.waste ?? 0),
+      internalConsumption: Number(row?.internalConsumption ?? 0),
+      abnormalLoss: Number(row?.abnormalLoss ?? 0),
+      adjustments: Number(row?.adjustments ?? 0),
+      margin: Number(row?.margin ?? 0),
+    })),
+    byDay: sourceArray(source.byDay).map((row) => ({
+      date: row?.date ?? '',
+      salesNet: Number(row?.salesNet ?? 0),
+      grossRevenue: Number(row?.grossRevenue ?? 0),
+      discounts: Number(row?.discounts ?? 0),
+      cmvTeorico: Number(row?.cmvTeorico ?? 0),
+      cmvEfetivoVendas: Number(row?.cmvEfetivoVendas ?? 0),
+      losses: Number(row?.losses ?? 0),
+      waste: Number(row?.waste ?? 0),
+      internalConsumption: Number(row?.internalConsumption ?? 0),
+      abnormalLoss: Number(row?.abnormalLoss ?? 0),
+      adjustments: Number(row?.adjustments ?? 0),
+      items: sourceArray(row?.items),
+    })),
+    topImpacts: sourceArray(source.topImpacts).map((row) => ({
+      itemId: row?.itemId ?? '',
+      name: row?.name ?? 'Item',
+      kind: row?.kind ?? 'SALE',
+      value: Number(row?.value ?? 0),
+      quantity: Number(row?.quantity ?? 0),
+    })),
+    rolledForwardMovements: sourceArray(source.rolledForwardMovements).map(
+      (row) => ({
+        itemId: row?.itemId ?? '',
+        name: row?.name ?? 'Item',
+        type: row?.type ?? '',
+        quantity: Number(row?.quantity ?? 0),
+        value: Number(row?.value ?? 0),
+        businessDate: row?.businessDate ?? '',
+        reason: row?.reason ?? '',
+      }),
+    ),
+    warnings: sourceArray(source.warnings).map((warning) => String(warning)),
+    openingItems: source.openingItems,
+    closingItems: source.closingItems,
+  };
+};
 
 interface CmvSnapshotViewProps {
   period: CmvPeriodDetail;
@@ -36,6 +215,10 @@ export default function CmvSnapshotView({ period }: CmvSnapshotViewProps) {
     (a, b) => b.version - a.version,
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedId(null);
+  }, [period.id]);
 
   if (snapshots.length === 0) {
     return (
@@ -51,8 +234,14 @@ export default function CmvSnapshotView({ period }: CmvSnapshotViewProps) {
 
   const selected =
     snapshots.find((snapshot) => snapshot.id === selectedId) ?? snapshots[0];
-  const payload = selected.payload;
-  const summary = selected.summary;
+  const payload = normalizePayload(selected.payload);
+  const summary = {
+    grossMarginValue: Number(selected.summary?.grossMarginValue ?? 0),
+    grossMarginPct: Number(selected.summary?.grossMarginPct ?? 0),
+    salesNet: Number(
+      selected.summary?.salesNet ?? payload.sales.netRevenue ?? 0,
+    ),
+  };
   const openingTotal = sumClassValues(payload.opening);
   const closingTotal = sumClassValues(payload.closing);
 

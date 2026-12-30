@@ -1,8 +1,12 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import CmvSnapshotView from './cmv-snapshot-view';
 import { makePeriodDetail, makeSnapshot } from '../test-fixtures';
-import type { CmvSnapshot } from '@/types/cmv';
+import type {
+  CmvSnapshot,
+  CmvSnapshotPayload,
+  CmvSummary,
+} from '@/types/cmv';
 
 const v2 = makeSnapshot(2);
 const v1: CmvSnapshot = {
@@ -140,5 +144,108 @@ describe('CmvSnapshotView', () => {
     expect(
       screen.queryByTestId('snapshot-frozen-badge'),
     ).not.toBeInTheDocument();
+  });
+
+  it('renderiza sem crashar snapshot legado/parcial com campos ausentes', () => {
+    const legacySnapshot = {
+      id: 'snap-legacy',
+      periodId: 'p1',
+      version: 1,
+      payload: {
+        cmvTeorico: 123,
+        period: {
+          id: 'p1',
+          type: 'MONTHLY',
+          periodKey: '2026-11',
+          version: 1,
+          startDate: '2026-11-01T12:00:00.000Z',
+          endDate: '2026-11-30T12:00:00.000Z',
+        },
+      } as unknown as CmvSnapshotPayload,
+      summary: undefined as unknown as CmvSummary,
+      createdBy: 'user-admin',
+      createdAt: null,
+    } as CmvSnapshot;
+
+    render(
+      <CmvSnapshotView
+        period={makePeriodDetail({
+          id: 'p-legacy',
+          status: 'CLOSED',
+          snapshots: [legacySnapshot],
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('snapshot-classes')).toBeInTheDocument();
+    for (const cls of [
+      'MATERIA_PRIMA',
+      'INTERMEDIARIO',
+      'WIP',
+      'ACABADO',
+    ]) {
+      expect(screen.getByTestId(`snapshot-class-${cls}`)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId('snapshot-cmv-teorico')).toHaveTextContent(
+      'R$ 123,00',
+    );
+    expect(screen.getByTestId('snapshot-desvio-cmv')).toHaveTextContent(
+      'R$ 0,00',
+    );
+    expect(screen.getByTestId('snapshot-desvio-teorico')).toHaveTextContent(
+      'R$ 0,00',
+    );
+    expect(screen.getByTestId('snapshot-by-day')).toHaveTextContent(
+      'Por dia',
+    );
+    expect(screen.getByTestId('snapshot-top-impacts')).toHaveTextContent(
+      'Sem impactos relevantes',
+    );
+    expect(screen.getByTestId('snapshot-warnings')).toHaveTextContent(
+      'Nenhum aviso registrado',
+    );
+  });
+
+  it('reseta a versão selecionada ao trocar de período voltando para a mais recente', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <CmvSnapshotView
+        period={makePeriodDetail({
+          id: 'p1',
+          status: 'REOPENED',
+          snapshots: [v2, v1],
+        })}
+      />,
+    );
+    await user.click(
+      within(screen.getByTestId('snapshot-versions')).getByRole('button', {
+        name: /Versão 1/,
+      }),
+    );
+    expect(screen.getByTestId('snapshot-desvio-cmv')).toHaveTextContent(
+      'R$ 111,00',
+    );
+
+    const otherPeriodSnapshot: CmvSnapshot = {
+      ...makeSnapshot(5),
+      id: 'snap-p2-v5',
+      periodId: 'p2',
+      payload: { ...makeSnapshot(5).payload, desvioCmv: 888 },
+    };
+    rerender(
+      <CmvSnapshotView
+        period={makePeriodDetail({
+          id: 'p2',
+          status: 'CLOSED',
+          snapshots: [otherPeriodSnapshot],
+        })}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('snapshot-desvio-cmv')).toHaveTextContent(
+        'R$ 888,00',
+      ),
+    );
+    expect(screen.getByText(/Versão 5/)).toBeInTheDocument();
   });
 });

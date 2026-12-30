@@ -55,6 +55,11 @@ export default function ClosePeriodDialog({
   const [submitError, setSubmitError] = useState('');
   const [openingZero, setOpeningZero] = useState(false);
 
+  const applyPreview = (data: CmvPreview) => {
+    setPreview(data);
+    if (data.opening.valid) setOpeningZero(false);
+  };
+
   useEffect(() => {
     if (!open || !period?.id) return;
     let cancelled = false;
@@ -64,7 +69,7 @@ export default function ClosePeriodDialog({
     setOpeningZero(false);
     previewAsync(period.id)
       .then((data) => {
-        if (!cancelled) setPreview(data);
+        if (!cancelled) applyPreview(data);
       })
       .catch((error) => {
         if (!cancelled) setPreviewError(extractApiError(error));
@@ -93,6 +98,7 @@ export default function ClosePeriodDialog({
       (!openingBlocked || openingZero) &&
       !closePending,
   );
+  const needsOpeningZero = Boolean(preview && !preview.opening.valid);
 
   const handleConfirm = async () => {
     if (!period || !canConfirm) return;
@@ -100,11 +106,16 @@ export default function ClosePeriodDialog({
     try {
       await closeAsync({
         id: period.id,
-        ...(openingZero ? { openingZero: true } : {}),
+        ...(needsOpeningZero && openingZero ? { openingZero: true } : {}),
       });
       onOpenChange(false);
     } catch (error) {
       setSubmitError(extractApiError(error));
+      previewAsync(period.id)
+        .then((data) => applyPreview(data))
+        .catch((previewError) =>
+          setPreviewError(extractApiError(previewError)),
+        );
     }
   };
 
@@ -224,20 +235,24 @@ export default function ClosePeriodDialog({
                   </li>
                 ))}
               </ul>
-              <label className="mt-3 flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={openingZero}
-                  onChange={(event) => setOpeningZero(event.target.checked)}
-                  aria-label="Abertura zero"
-                />
-                Abertura zero
-              </label>
-              {openingZero ? (
-                <p className="mt-1 text-xs text-destructive">
-                  Com Abertura zero, o estoque inicial será considerado zero
-                  para este fechamento.
-                </p>
+              {!preview.opening.valid ? (
+                <>
+                  <label className="mt-3 flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={openingZero}
+                      onChange={(event) => setOpeningZero(event.target.checked)}
+                      aria-label="Abertura zero"
+                    />
+                    Abertura zero
+                  </label>
+                  {openingZero ? (
+                    <p className="mt-1 text-xs text-destructive">
+                      Com Abertura zero, o estoque inicial será considerado zero
+                      para este fechamento.
+                    </p>
+                  ) : null}
+                </>
               ) : null}
             </section>
 
