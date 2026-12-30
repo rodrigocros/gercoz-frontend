@@ -5,16 +5,27 @@ import type { DashboardProduct } from '@/hooks/use-dashboard';
 import { formatBRL, formatNumber } from '@/lib/number';
 
 export default function CostScatterChart({ products }: { products: DashboardProduct[] }) {
-  const data = products.map((p) => ({ cost: p.costPrice, price: p.salePrice, name: p.name }));
+  const data = products
+    .filter(
+      (p) =>
+        p.classification !== 'SEM_CUSTO' &&
+        p.costPrice > 0 &&
+        (p.theoreticalCost ?? p.costPrice) > 0,
+    )
+    .map((p) => ({
+      cost: p.theoreticalCost ?? p.costPrice,
+      price: p.salePrice,
+      name: p.name,
+    }));
 
   return (
     <Card>
-      <CardHeader><CardTitle className="text-sm">Custo × Preço de Venda</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="whitespace-normal break-words text-sm">Custo teórico × Preço de Venda</CardTitle></CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={200}>
           <ScatterChart>
             <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="cost" name="Custo" tickFormatter={(v) => `R$ ${formatNumber(Number(v), 0)}`} tick={{ fontSize: 11 }} />
+            <XAxis dataKey="cost" name="Custo teórico" tickFormatter={(v) => `R$ ${formatNumber(Number(v), 0)}`} tick={{ fontSize: 11 }} />
             <YAxis dataKey="price" name="Preço" tickFormatter={(v) => `R$ ${formatNumber(Number(v), 0)}`} tick={{ fontSize: 11 }} />
             <Tooltip cursor={{ strokeDasharray: '3 3' }} formatter={(v) => formatBRL(Number(v ?? 0))} />
             <Scatter data={data} fill="#2563eb" />

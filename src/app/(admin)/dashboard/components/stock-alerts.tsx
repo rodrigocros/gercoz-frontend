@@ -4,23 +4,33 @@ import { Badge } from '@/components/ui/badge';
 import type { StockAlert } from '@/hooks/use-dashboard';
 import { formatNumber } from '@/lib/number';
 
+const isEligibleAlert = (alert: StockAlert): boolean =>
+  Number.isFinite(alert.minStock) &&
+  Number.isFinite(alert.stock) &&
+  alert.minStock > 0;
+
 export default function StockAlerts({ alerts }: { alerts: StockAlert[] }) {
-  if (alerts.length === 0) return null;
+  const visibleAlerts = alerts.filter(isEligibleAlert);
+  if (visibleAlerts.length === 0) return null;
 
   return (
     <Card className="border-red-200">
       <CardHeader>
-        <CardTitle className="text-sm text-red-700">
-          Alertas de Estoque ({alerts.length})
+        <CardTitle className="whitespace-normal break-words text-sm text-red-700">
+          Alertas de Estoque ({visibleAlerts.length})
         </CardTitle>
       </CardHeader>
       <CardContent>
         <ul className="space-y-2">
-          {alerts.map((a) => (
-            <li key={a.id} className="flex justify-between items-center text-sm">
-              <span>{a.name}</span>
-              <Badge variant="destructive">
-                {formatNumber(a.stock)} / {formatNumber(a.minStock)} {a.unit}
+          {visibleAlerts.map((a) => (
+            <li
+              key={a.id}
+              className="flex flex-wrap items-center justify-between gap-2 text-sm"
+            >
+              <span className="whitespace-normal break-words">{a.name}</span>
+              <Badge variant="destructive" className="whitespace-normal">
+                {formatNumber(a.stock)} / mínimo {formatNumber(a.minStock)}{' '}
+                {a.unit}
               </Badge>
             </li>
           ))}

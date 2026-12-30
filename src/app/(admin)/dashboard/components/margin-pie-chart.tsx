@@ -12,7 +12,13 @@ const COLORS: Record<string, string> = {
 };
 
 export default function MarginPieChart({ products }: { products: DashboardProduct[] }) {
-  const counts = products.reduce(
+  const eligible = products.filter(
+    (p) =>
+      p.classification !== 'SEM_CUSTO' &&
+      p.costPrice > 0 &&
+      (p.theoreticalCost ?? p.costPrice) > 0,
+  );
+  const counts = eligible.reduce(
     (acc, p) => { acc[p.classification] = (acc[p.classification] ?? 0) + 1; return acc; },
     {} as Record<string, number>,
   );
@@ -20,7 +26,7 @@ export default function MarginPieChart({ products }: { products: DashboardProduc
 
   return (
     <Card>
-      <CardHeader><CardTitle className="text-sm">Distribuição por Margem</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="whitespace-normal break-words text-sm">Distribuição por Margem</CardTitle></CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={200}>
           <PieChart>

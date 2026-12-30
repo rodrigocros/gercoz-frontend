@@ -7,7 +7,13 @@ import type { DashboardProduct } from '@/hooks/use-dashboard';
 import { formatPercent } from '@/lib/number';
 
 export default function RoiBarChart({ products }: { products: DashboardProduct[] }) {
-  const top10 = [...products]
+  const top10 = products
+    .filter(
+      (p) =>
+        p.classification !== 'SEM_CUSTO' &&
+        p.costPrice > 0 &&
+        (p.theoreticalCost ?? p.costPrice) > 0,
+    )
     .sort((a, b) => b.roi - a.roi)
     .slice(0, 10)
     .map((p) => ({
@@ -17,7 +23,7 @@ export default function RoiBarChart({ products }: { products: DashboardProduct[]
 
   return (
     <Card>
-      <CardHeader><CardTitle className="text-sm">Top 10 ROI</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="whitespace-normal break-words text-sm">Top 10 ROI</CardTitle></CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={220}>
           <BarChart data={top10} layout="vertical" margin={{ left: 8 }}>
