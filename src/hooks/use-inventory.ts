@@ -27,7 +27,6 @@ const invalidateCountQueries = (qc: QueryClient) => {
     qc.invalidateQueries({ queryKey });
   }
   invalidateInventoryQueries(qc);
-  qc.invalidateQueries({ queryKey: ['cmv'] });
 };
 
 const invalidatePolicyQueries = (qc: QueryClient) => {

@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 
 /**
  * Invalida todas as consultas afetadas por alterações de estoque/custo.
- * Mantém listas, dashboard, produtos, fichas e produção sincronizados.
+ * Mantém listas, dashboard, produtos, fichas, produção e CMV sincronizados.
  */
 export const invalidateInventoryQueries = (
   qc: Pick<QueryClient, 'invalidateQueries'>,
@@ -21,6 +21,7 @@ export const invalidateInventoryQueries = (
     ['menu'],
     ['technical-sheets'],
     ['production'],
+    ['cmv'],
   ]) {
     qc.invalidateQueries({ queryKey });
   }

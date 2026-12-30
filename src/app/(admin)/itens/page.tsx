@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useAuth } from '@/contexts/auth-context';
 import { useArchiveItem, useItems } from '@/hooks/use-items';
 import { useCategories } from '@/hooks/use-products';
 import { extractApiError } from '@/lib/api-error';
@@ -62,7 +63,9 @@ const STATUS_FILTER_ITEMS = [
   { value: 'inactive', label: 'Inativos' },
 ];
 
-export default function ItensPage() {
+const ALLOWED_ROLES = ['ADMIN', 'CHEF'];
+
+function ItensContent() {
   const [search, setSearch] = useState('');
   const [permissionFilter, setPermissionFilter] = useState<string>(ALL);
   const [kindFilter, setKindFilter] = useState<string>(ALL);
@@ -425,4 +428,33 @@ export default function ItensPage() {
       </Dialog>
     </div>
   );
+}
+
+export default function ItensPage() {
+  const { user, isInitializing } = useAuth();
+
+  if (isInitializing) {
+    return (
+      <div className="p-6">
+        <p role="status" className="text-sm text-muted-foreground">
+          Carregando...
+        </p>
+      </div>
+    );
+  }
+
+  const role = user?.role;
+  if (!role) return null;
+
+  if (!ALLOWED_ROLES.includes(role)) {
+    return (
+      <div className="p-6">
+        <p role="alert" className="text-sm text-destructive">
+          Acesso restrito ao cadastro de itens.
+        </p>
+      </div>
+    );
+  }
+
+  return <ItensContent />;
 }

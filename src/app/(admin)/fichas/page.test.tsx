@@ -1,10 +1,17 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import FichasPage from './page';
-import { useTechnicalSheets, useDeactivateTechnicalSheet } from '@/hooks/use-technical-sheets';
-import { useRouter } from 'next/navigation';
+import {
+  useTechnicalSheets,
+  useDeactivateTechnicalSheet,
+  useTechnicalSheetDetails,
+} from '@/hooks/use-technical-sheets';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 jest.mock('@/hooks/use-technical-sheets');
-jest.mock('next/navigation', () => ({ useRouter: jest.fn() }));
+jest.mock('next/navigation', () => ({
+  useRouter: jest.fn(),
+  useSearchParams: jest.fn(),
+}));
 
 const mockPush = jest.fn();
 const mockDeactivate = jest.fn();
@@ -20,8 +27,10 @@ const sheets = [
 beforeEach(() => {
   jest.clearAllMocks();
   (useRouter as jest.Mock).mockReturnValue({ push: mockPush });
+  (useSearchParams as jest.Mock).mockReturnValue(new URLSearchParams(''));
   (useTechnicalSheets as jest.Mock).mockReturnValue({ data: sheets, isLoading: false });
   (useDeactivateTechnicalSheet as jest.Mock).mockReturnValue({ mutate: mockDeactivate });
+  (useTechnicalSheetDetails as jest.Mock).mockReturnValue([]);
 });
 
 describe('FichasPage', () => {
@@ -81,5 +90,62 @@ describe('FichasPage', () => {
     render(<FichasPage />);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar inativas' }));
     expect((useTechnicalSheets as jest.Mock).mock.calls.at(-1)?.[0]).toEqual({ isActive: undefined });
+  });
+
+  it('filtra fichas pelo itemId da query string', () => {
+    (useSearchParams as jest.Mock).mockReturnValue(
+      new URLSearchParams('itemId=item-frango'),
+    );
+    (useTechnicalSheetDetails as jest.Mock).mockReturnValue([
+      {
+        isLoading: false,
+        data: {
+          id: 's1',
+          revisions: [
+            { id: 'r1', items: [], outputs: [{ itemId: 'item-outro' }] },
+          ],
+        },
+      },
+      {
+        isLoading: false,
+        data: {
+          id: 's2',
+          revisions: [
+            {
+              id: 'r2',
+              items: [{ itemId: 'item-frango' }],
+              outputs: [],
+            },
+          ],
+        },
+      },
+    ]);
+
+    render(<FichasPage />);
+
+    expect(useTechnicalSheetDetails).toHaveBeenCalledWith(['s1', 's2']);
+    expect(screen.getByText('MOLHO-001')).toBeInTheDocument();
+    expect(screen.queryByText('PROT-001')).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/vinculadas ao item selecionado/),
+    ).toBeInTheDocument();
+  });
+
+  it('mostra estado vazio sensato para item desconhecido e permite limpar filtro', () => {
+    (useSearchParams as jest.Mock).mockReturnValue(
+      new URLSearchParams('itemId=item-inexistente'),
+    );
+    (useTechnicalSheetDetails as jest.Mock).mockReturnValue([
+      { isLoading: false, data: { id: 's1', revisions: [] } },
+      { isLoading: false, data: { id: 's2', revisions: [] } },
+    ]);
+
+    render(<FichasPage />);
+
+    expect(
+      screen.getByText('Nenhuma ficha técnica encontrada para este item.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar filtro' }));
+    expect(mockPush).toHaveBeenCalledWith('/fichas');
   });
 });

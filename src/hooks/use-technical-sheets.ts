@@ -1,4 +1,9 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  useQueries,
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { downloadBlob } from '@/lib/download';
 import {
@@ -51,6 +56,18 @@ export const useTechnicalSheet = (id: string) =>
     queryKey: ['technical-sheets', id],
     queryFn: () => api.get(`/technical-sheets/${id}`).then((r) => r.data),
     enabled: !!id,
+  });
+
+export const useTechnicalSheetDetails = (ids: string[]) =>
+  useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ['technical-sheets', id],
+      queryFn: () =>
+        api
+          .get(`/technical-sheets/${id}`)
+          .then((r) => r.data as TechnicalSheetDetail),
+      enabled: !!id,
+    })),
   });
 
 export const useTechnicalSheetRevisions = (sheetId: string) =>

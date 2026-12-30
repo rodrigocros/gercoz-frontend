@@ -4,6 +4,7 @@ import ItensPage from './page';
 import { useArchiveItem, useCreateItem, useItems, useUpdateItem } from '@/hooks/use-items';
 import { useCategories } from '@/hooks/use-products';
 import { useSuppliers } from '@/hooks/use-suppliers';
+import { useAuth } from '@/contexts/auth-context';
 import type { ItemFilters } from '@/hooks/use-items';
 import type { CreateItemInput, ItemView } from '@/types/item';
 
@@ -18,6 +19,9 @@ jest.mock('@/hooks/use-products', () => ({
 }));
 jest.mock('@/hooks/use-suppliers', () => ({
   useSuppliers: jest.fn(),
+}));
+jest.mock('@/contexts/auth-context', () => ({
+  useAuth: jest.fn(),
 }));
 
 let mockItems: ItemView[] = [];
@@ -162,6 +166,10 @@ const deriveKind = (payload: Partial<ItemView>): ItemView['kind'] => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (useAuth as jest.Mock).mockReturnValue({
+    user: { role: 'ADMIN' },
+    isInitializing: false,
+  });
   mockItems = makeItems();
   mockCreate.mockImplementation(async (payload: CreateItemInput) => {
     const created: ItemView = {
@@ -493,5 +501,50 @@ describe('ItensPage', () => {
     expect(
       screen.queryByText('Nenhum item encontrado.'),
     ).not.toBeInTheDocument();
+  });
+
+  it('permite CHEF acessar o cadastro de itens', () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { role: 'CHEF' },
+      isInitializing: false,
+    });
+    render(<ItensPage />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Itens/SKU' }),
+    ).toBeInTheDocument();
+    expect(useItems).toHaveBeenCalled();
+  });
+
+  it.each(['COOK', 'CASHIER'])(
+    'bloqueia %s sem buscar nem renderizar itens',
+    (role) => {
+      (useAuth as jest.Mock).mockReturnValue({
+        user: { role },
+        isInitializing: false,
+      });
+      render(<ItensPage />);
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Acesso restrito ao cadastro de itens',
+      );
+      expect(
+        screen.queryByRole('heading', { name: 'Itens/SKU' }),
+      ).not.toBeInTheDocument();
+      expect(useItems).not.toHaveBeenCalled();
+      expect(useCategories).not.toHaveBeenCalled();
+    },
+  );
+
+  it('mostra carregamento durante inicialização sem alerta nem busca', () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: null,
+      isInitializing: true,
+    });
+    render(<ItensPage />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Carregando...');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(useItems).not.toHaveBeenCalled();
   });
 });

@@ -147,6 +147,26 @@ describe('use-production (escrita)', () => {
     expect(api.post).toHaveBeenCalledWith('/production/orders/o1/cancel');
   });
 
+  it('invalida cmv ao fechar lote de produção', async () => {
+    (api.post as jest.Mock).mockResolvedValueOnce({ data: {} });
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const invalidate = jest.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => useCloseProductionOrder(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      ),
+    });
+
+    await act(() =>
+      result.current.mutateAsync({ id: 'o1', actualWeight: 3 }),
+    );
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['production'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['cmv'] });
+  });
+
   it('exporta CSV do lote', async () => {
     const blob = new Blob(['x']);
     (api.get as jest.Mock).mockResolvedValueOnce({ data: blob });

@@ -47,6 +47,7 @@ const MODULE_CONFIG: Record<string, Module[]> = {
     { title: 'Pedidos de compra', subtitle: 'Solicitações e recebimentos', icon: '🧾', href: '/pedidos-compra' },
   ],
   CHEF: [
+    { title: 'Dashboard', subtitle: 'Análises', icon: '📊', href: '/dashboard' },
     { title: 'Itens/SKU', subtitle: 'Cadastro único', icon: '🏷️', href: '/itens' },
     { title: 'Inventário', subtitle: 'Contagens e divergências', icon: '📦', href: '/inventario' },
     { title: 'CMV', subtitle: 'Custo da mercadoria vendida', icon: '📈', href: '/cmv' },

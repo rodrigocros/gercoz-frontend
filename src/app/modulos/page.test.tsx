@@ -77,12 +77,14 @@ describe('ModulosPage', () => {
     expect(mockPush).toHaveBeenCalledWith('/fichas');
   });
 
-  it('mostra o card Fichas Técnicas e o rótulo Chef para CHEF', () => {
+  it('mostra o card Fichas Técnicas, Dashboard e o rótulo Chef para CHEF', () => {
     renderWithRole('CHEF');
     expect(screen.getByText('Chef')).toBeInTheDocument();
     expect(screen.getByText('Fichas Técnicas')).toBeInTheDocument();
+    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Dashboard'));
+    expect(mockPush).toHaveBeenCalledWith('/dashboard');
     expect(screen.queryByText('Fornecedor')).not.toBeInTheDocument();
-    expect(screen.queryByText('Dashboard')).not.toBeInTheDocument();
   });
 
   it('não mostra Fichas Técnicas para COOK nem CASHIER', () => {
@@ -206,7 +208,7 @@ describe('ModulosPage — Itens/SKU, Inventário e CMV', () => {
     expect(screen.getByText('CMV')).toBeInTheDocument();
     expect(screen.getByText('Fichas Técnicas')).toBeInTheDocument();
     expect(screen.getByText('Produção')).toBeInTheDocument();
-    expect(screen.queryByText('Dashboard')).not.toBeInTheDocument();
+    expect(screen.getByText('Dashboard')).toBeInTheDocument();
     expect(screen.queryByText('Fornecedor')).not.toBeInTheDocument();
   });
 

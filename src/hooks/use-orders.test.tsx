@@ -39,6 +39,7 @@ const expectInventoryInvalidations = (invalidate: jest.SpyInstance) => {
     ['dashboard'],
     ['menu'],
     ['products'],
+    ['cmv'],
   ]) {
     expect(invalidate).toHaveBeenCalledWith({ queryKey });
   }

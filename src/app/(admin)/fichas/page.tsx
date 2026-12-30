@@ -1,13 +1,18 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { format } from 'date-fns';
 import {
   useDeactivateTechnicalSheet,
+  useTechnicalSheetDetails,
   useTechnicalSheets,
 } from '@/hooks/use-technical-sheets';
-import type { TechnicalSheet } from '@/types/technical-sheet';
+import type {
+  TechnicalSheet,
+  TechnicalSheetDetail,
+  TechnicalSheetRevision,
+} from '@/types/technical-sheet';
 import { revisionStatusLabel, revisionStatusVariant } from '@/lib/sheet-status';
 import { extractApiError } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
@@ -29,8 +34,35 @@ const formatApprovedAt = (sheet: TechnicalSheet) =>
     ? format(new Date(sheet.latestRevision.approvedAt), 'dd/MM/yyyy')
     : '—';
 
-export default function FichasPage() {
+const revisionUsesItem = (
+  revision: TechnicalSheetRevision | null | undefined,
+  itemId: string,
+): boolean => {
+  if (!revision) return false;
+  const usesItem = (revision.items ?? []).some(
+    (item) => item.itemId === itemId || item.ingredientId === itemId,
+  );
+  if (usesItem) return true;
+  return (revision.outputs ?? []).some((output) => output.itemId === itemId);
+};
+
+const sheetMatchesItem = (
+  sheet: TechnicalSheet,
+  detail: TechnicalSheetDetail | undefined,
+  itemId: string,
+): boolean => {
+  if (detail) {
+    return detail.revisions.some((revision) =>
+      revisionUsesItem(revision, itemId),
+    );
+  }
+  return revisionUsesItem(sheet.latestRevision, itemId);
+};
+
+function FichasContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const itemId = searchParams.get('itemId') ?? '';
   const [search, setSearch] = useState('');
   const [mostrarInativas, setMostrarInativas] = useState(false);
   const [sheetToDeactivate, setSheetToDeactivate] =
@@ -40,14 +72,37 @@ export default function FichasPage() {
   const { data: sheets = [], isLoading } = useTechnicalSheets({
     isActive: mostrarInativas ? undefined : true,
   });
+  const sheetIds = itemId ? sheets.map((sheet) => sheet.id) : [];
+  const detailQueries = useTechnicalSheetDetails(sheetIds) ?? [];
+  const detailsLoading =
+    !!itemId && detailQueries.some((query) => query?.isLoading);
   const deactivate = useDeactivateTechnicalSheet();
 
+  const detailsById = new Map<string, TechnicalSheetDetail>();
+  sheetIds.forEach((id, index) => {
+    const detail = detailQueries[index]?.data;
+    if (detail) detailsById.set(id, detail);
+  });
+
   const term = search.trim().toLowerCase();
-  const filtered = sheets.filter(
-    (sheet) =>
+  const filtered = sheets.filter((sheet) => {
+    if (
+      itemId &&
+      !sheetMatchesItem(sheet, detailsById.get(sheet.id), itemId)
+    ) {
+      return false;
+    }
+    return (
       sheet.code.toLowerCase().includes(term) ||
-      sheet.name.toLowerCase().includes(term),
-  );
+      sheet.name.toLowerCase().includes(term)
+    );
+  });
+
+  const emptyMessage = itemId
+    ? term
+      ? 'Nenhuma ficha encontrada.'
+      : 'Nenhuma ficha técnica encontrada para este item.'
+    : 'Nenhuma ficha encontrada.';
 
   return (
     <div className="p-6">
@@ -57,6 +112,19 @@ export default function FichasPage() {
           Nova ficha
         </Button>
       </div>
+
+      {itemId && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+          <p>Exibindo fichas técnicas vinculadas ao item selecionado.</p>
+          <Button
+            variant="outline"
+            className="h-9"
+            onClick={() => router.push('/fichas')}
+          >
+            Limpar filtro
+          </Button>
+        </div>
+      )}
 
       <div className="mb-4 flex flex-wrap items-center gap-4">
         <Input
@@ -77,7 +145,7 @@ export default function FichasPage() {
         </label>
       </div>
 
-      {isLoading ? (
+      {isLoading || detailsLoading ? (
         <p className="text-muted-foreground">Carregando...</p>
       ) : (
         <Table>
@@ -96,7 +164,7 @@ export default function FichasPage() {
             {filtered.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-muted-foreground">
-                  Nenhuma ficha encontrada.
+                  {emptyMessage}
                 </TableCell>
               </TableRow>
             ) : (
@@ -199,5 +267,13 @@ export default function FichasPage() {
         }}
       />
     </div>
+  );
+}
+
+export default function FichasPage() {
+  return (
+    <Suspense fallback={<p className="p-6 text-gray-500">Carregando...</p>}>
+      <FichasContent />
+    </Suspense>
   );
 }
