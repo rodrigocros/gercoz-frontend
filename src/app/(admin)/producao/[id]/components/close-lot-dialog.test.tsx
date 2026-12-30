@@ -808,6 +808,82 @@ describe('CloseLotDialog', () => {
     ).toBe(false);
   });
 
+  it('envia custos zerados na prévia ao limpá-los e resume o custo sem eles', async () => {
+    mockClose.mockResolvedValue({});
+    mockFetchAllocationPreview.mockImplementationOnce(
+      (_id: string, input: { packagingCost?: number; otherCosts?: number }) => {
+        const packaging = input.packagingCost ?? 10;
+        const other = input.otherCosts ?? 5;
+        const total = round2(40 + packaging + other);
+        return Promise.resolve(
+          allocationPreviewOf({
+            outputs: [
+              { ...allocationPreviewOf().outputs[0], goodCost: 32 },
+              allocationPreviewOf().outputs[1],
+            ],
+            totalCost: total,
+            totalAllocated: total,
+          }),
+        );
+      },
+    );
+    const user = userEvent.setup();
+    const richOrder: ProductionOrderDetail = {
+      ...order,
+      packagingCost: 10,
+      otherCosts: 5,
+    };
+    render(<CloseLotDialog order={richOrder} open onOpenChange={jest.fn()} />);
+    await user.type(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+      '7,5',
+    );
+    await user.type(
+      screen.getByLabelText('Quantidade boa (l) — Caldo'),
+      '2',
+    );
+    await user.clear(screen.getByLabelText('Custo de embalagem'));
+    await user.clear(screen.getByLabelText('Outros custos'));
+    await user.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    expect(
+      await screen.findByText(/Custo total: R\$ 40,00/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Custo total: R\$ 55,00/),
+    ).not.toBeInTheDocument();
+    expect(mockFetchAllocationPreview).toHaveBeenCalledWith(
+      'o1',
+      expect.objectContaining({ packagingCost: 0, otherCosts: 0 }),
+    );
+  });
+
+  it('restaura a prévia com debounce quando a revisão explícita falha', async () => {
+    mockFetchAllocationPreview.mockRejectedValueOnce({
+      response: { data: { message: 'Falha ao calcular rateio' } },
+    });
+    render(<CloseLotDialog order={order} open onOpenChange={jest.fn()} />);
+    fireEvent.change(
+      screen.getByLabelText('Quantidade boa (kg) — Arroz cozido'),
+      { target: { value: '7,5' } },
+    );
+    fireEvent.change(screen.getByLabelText('Quantidade boa (l) — Caldo'), {
+      target: { value: '2' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Fechar lote' }));
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Não foi possível calcular o custo final por saída: Falha ao calcular rateio',
+    );
+    await waitFor(
+      () =>
+        expect(
+          mockAllocationPreview.mock.calls.some((call) => call[1] !== null),
+        ).toBe(true),
+      { timeout: 1500 },
+    );
+  });
+
   it('envia limpeza explícita de custos, destino e observações ao fechar', async () => {
     mockClose.mockResolvedValue({});
     const user = userEvent.setup();

@@ -747,6 +747,45 @@ describe('fechamento e correção por saídas', () => {
     });
   });
 
+  it('aplica a mesma limpeza explícita de campos na prévia e no fechamento', () => {
+    const outputs = [outputFixture({ goodQuantity: null })];
+    const order = orderFixture({
+      packagingCost: 10,
+      otherCosts: 5,
+      leftoverDestination: 'Equipe',
+      notes: 'Observação antiga',
+      outputs,
+    });
+    const values = {
+      ...initialCloseLotValues(order),
+      leftoverDestination: '',
+      packagingCost: '',
+      otherCosts: '',
+      notes: '',
+      outputs: {
+        'so-1': {
+          goodQuantity: '7,5',
+          abnormalLossQuantity: '',
+          wasteQuantity: '',
+          notes: '',
+        },
+      },
+    };
+    const expectedTopFields = {
+      packagingCost: 0,
+      otherCosts: 0,
+      leftoverDestination: '',
+      notes: '',
+    };
+    expect(buildAllocationPreviewInput(values, outputs, order)).toEqual({
+      ...expectedTopFields,
+      outputs: [{ sheetOutputId: 'so-1', goodQuantity: 7.5 }],
+    });
+    expect(buildCloseLotInput(values, outputs, false, order)).toMatchObject(
+      expectedTopFields,
+    );
+  });
+
   it('detecta mudança em qualquer campo mutável do snapshot do lote', () => {
     const base = orderFixture();
     const baseSignature = outputSnapshotSignature(base);

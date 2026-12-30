@@ -920,17 +920,11 @@ type CloseLotOrderFields = Partial<
   >
 >;
 
-export const buildCloseLotInput = (
+const applyCloseLotTopFields = (
+  input: CloseProductionOrderInput,
   values: CloseLotValues,
-  outputs: ProductionOutputDetail[],
-  confirmDivergence = false,
   order?: CloseLotOrderFields,
-): CloseProductionOrderInput => {
-  const input: CloseProductionOrderInput = {
-    outputs: buildOutputsPayload(outputs, values.outputs),
-  };
-  if (confirmDivergence) input.confirmDivergence = true;
-
+): void => {
   const setText = (
     field: 'leftoverDestination' | 'notes',
     raw: string,
@@ -948,12 +942,26 @@ export const buildCloseLotInput = (
   if (other !== undefined) input.otherCosts = other;
   else if (order?.otherCosts) input.otherCosts = 0;
   setText('notes', values.notes);
+};
+
+export const buildCloseLotInput = (
+  values: CloseLotValues,
+  outputs: ProductionOutputDetail[],
+  confirmDivergence = false,
+  order?: CloseLotOrderFields,
+): CloseProductionOrderInput => {
+  const input: CloseProductionOrderInput = {
+    outputs: buildOutputsPayload(outputs, values.outputs),
+  };
+  if (confirmDivergence) input.confirmDivergence = true;
+  applyCloseLotTopFields(input, values, order);
   return input;
 };
 
 export const buildAllocationPreviewInput = (
   values: CloseLotValues,
   outputs: ProductionOutputDetail[],
+  order?: CloseLotOrderFields,
 ): CloseProductionOrderInput | null => {
   if (outputs.length === 0) return null;
   const outputErrors = validateOutputValues(outputs, values.outputs);
@@ -981,10 +989,7 @@ export const buildAllocationPreviewInput = (
     },
   );
   const input: CloseProductionOrderInput = { outputs: payloadOutputs };
-  const packaging = parseDecimal(values.packagingCost);
-  if (packaging !== undefined) input.packagingCost = packaging;
-  const other = parseDecimal(values.otherCosts);
-  if (other !== undefined) input.otherCosts = other;
+  applyCloseLotTopFields(input, values, order);
   return input;
 };
 

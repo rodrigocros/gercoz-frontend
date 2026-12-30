@@ -129,11 +129,12 @@ export default function CloseLotDialog({
   const [debouncedPreviewInput, setDebouncedPreviewInput] =
     useState<CloseProductionOrderInput | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  const [debounceCycle, setDebounceCycle] = useState(0);
   const [confirmedPreview, setConfirmedPreview] = useState<{
     inputKey: string;
     data: CloseAllocationPreview;
   } | null>(null);
-  const previewInput = buildAllocationPreviewInput(values, outputs);
+  const previewInput = buildAllocationPreviewInput(values, outputs, order);
   const previewInputKey = previewInput ? JSON.stringify(previewInput) : '';
   const latestPreviewInputKey = useRef(previewInputKey);
   latestPreviewInputKey.current = open ? previewInputKey : '';
@@ -207,7 +208,7 @@ export default function CloseLotDialog({
       );
     }, ALLOCATION_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [open, previewInputKey]);
+  }, [open, previewInputKey, debounceCycle]);
 
   const allocationPreview = useAllocationPreview(
     order.id,
@@ -299,6 +300,8 @@ export default function CloseLotDialog({
       setConfirmOpen(true);
     } catch (err) {
       if (!isCurrentReview()) return;
+      reviewedPreviewKeyRef.current = '';
+      setDebounceCycle((cycle) => cycle + 1);
       setConfirmedPreview(null);
       setError(
         `Não foi possível calcular o custo final por saída: ${extractApiError(err)}`,
