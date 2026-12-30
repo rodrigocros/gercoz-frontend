@@ -50,28 +50,54 @@ export default function Cart({
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({});
   const prevQuantities = useRef<Record<string, number>>({});
 
-  // Sincroniza o texto do input apenas quando a quantidade muda por fora
-  // (ex.: botão do cardápio ou +/-), sem atrapalhar o que o usuário digita.
+  // Sincroniza drafts/erros quando a quantidade muda por fora (ex.: botão do
+  // cardápio) ou quando itens saem do carrinho, sem atrapalhar a digitação.
   useEffect(() => {
-    setDrafts((prev) => {
+    const activeIds = new Set(items.map((item) => item.itemId));
+    const prev = prevQuantities.current;
+    const changedIds = new Set<string>();
+    for (const item of items) {
+      const prevQty = prev[item.itemId];
+      if (prevQty === undefined || Math.abs(prevQty - item.quantity) > 1e-9) {
+        changedIds.add(item.itemId);
+      }
+    }
+    prevQuantities.current = Object.fromEntries(
+      items.map((item) => [item.itemId, item.quantity]),
+    );
+
+    setDrafts((prevDrafts) => {
       let changed = false;
-      const next = { ...prev };
-      for (const item of items) {
-        const prevQty = prevQuantities.current[item.itemId];
-        const current = prev[item.itemId];
-        if (
-          current === undefined ||
-          prevQty === undefined ||
-          Math.abs(prevQty - item.quantity) > 1e-9
-        ) {
-          next[item.itemId] = formatQuantityInput(item.quantity);
+      const next = { ...prevDrafts };
+      for (const id of Object.keys(next)) {
+        if (!activeIds.has(id)) {
+          delete next[id];
           changed = true;
         }
       }
-      prevQuantities.current = Object.fromEntries(
-        items.map((item) => [item.itemId, item.quantity]),
-      );
-      return changed ? next : prev;
+      for (const item of items) {
+        const hadDraft = prevDrafts[item.itemId] !== undefined;
+        if (!hadDraft || changedIds.has(item.itemId)) {
+          const formatted = formatQuantityInput(item.quantity);
+          if (next[item.itemId] !== formatted) {
+            next[item.itemId] = formatted;
+            changed = true;
+          }
+        }
+      }
+      return changed ? next : prevDrafts;
+    });
+
+    setLineErrors((prevErrors) => {
+      let changed = false;
+      const next = { ...prevErrors };
+      for (const id of Object.keys(next)) {
+        if (!activeIds.has(id) || changedIds.has(id)) {
+          delete next[id];
+          changed = true;
+        }
+      }
+      return changed ? next : prevErrors;
     });
   }, [items]);
 
@@ -80,7 +106,23 @@ export default function Cart({
     0,
   );
   const total = Math.max(0, subtotal - discount);
-  const hasLineErrors = Object.keys(lineErrors).length > 0;
+  const hasLineErrors = items.some((item) => !!lineErrors[item.itemId]);
+
+  const removeItem = (itemId: string) => {
+    setDrafts((prev) => {
+      if (!(itemId in prev)) return prev;
+      const next = { ...prev };
+      delete next[itemId];
+      return next;
+    });
+    setLineErrors((prev) => {
+      if (!(itemId in prev)) return prev;
+      const next = { ...prev };
+      delete next[itemId];
+      return next;
+    });
+    onRemove(itemId);
+  };
 
   const handleInputChange = (item: CartItem, value: string) => {
     setDrafts((prev) => ({ ...prev, [item.itemId]: value }));
@@ -103,7 +145,7 @@ export default function Cart({
       item.quantity + direction * quantityStep(item.unit),
     );
     if (next <= 0) {
-      if (direction < 0) onRemove(item.itemId);
+      if (direction < 0) removeItem(item.itemId);
       return;
     }
     if (next > roundQuantity(item.availableStock)) {
@@ -146,7 +188,7 @@ export default function Cart({
                 <button
                   type="button"
                   aria-label={`Remover ${item.name}`}
-                  onClick={() => onRemove(item.itemId)}
+                  onClick={() => removeItem(item.itemId)}
                   className="text-red-400 text-xs hover:text-red-600"
                 >
                   remover

@@ -98,6 +98,16 @@ beforeEach(() => {
         canSell: true,
       },
       {
+        id: 'item-kg-low',
+        name: 'Molho',
+        salePrice: 8,
+        preparationTime: 5,
+        isActive: true,
+        unit: 'KG',
+        stock: 0.5,
+        canSell: true,
+      },
+      {
         id: 'item-hidden',
         name: 'Insumo',
         salePrice: 0,
@@ -189,6 +199,29 @@ describe('OrderCard', () => {
         notes: 'bem passado',
       }),
     );
+  });
+
+  it('pre-fills fractional initial quantity with min(1, available) for low-stock SKUs', async () => {
+    mockAddItem.mockResolvedValueOnce({});
+    render(<OrderCard order={makeOrder('PENDING')} />);
+
+    fireEvent.change(screen.getByLabelText('Item para adicionar'), {
+      target: { value: 'item-kg-low' },
+    });
+    expect(screen.getByLabelText('Quantidade do item')).toHaveValue('0,5');
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar item' }));
+
+    await waitFor(() =>
+      expect(mockAddItem).toHaveBeenCalledWith({
+        orderId: 'o1',
+        itemId: 'item-kg-low',
+        quantity: 0.5,
+        notes: undefined,
+      }),
+    );
+    expect(
+      screen.queryByText('Sem saldo: produza ou registre entrada'),
+    ).not.toBeInTheDocument();
   });
 
   it('blocks adding above available balance with the exact warning', async () => {

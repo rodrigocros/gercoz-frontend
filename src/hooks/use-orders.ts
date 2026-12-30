@@ -8,7 +8,7 @@ export interface OrderItem {
   itemId: string;
   productId: string;
   name: string;
-  unit: Unit;
+  unit: Unit | null;
   quantity: number;
   unitPrice: number;
   notes?: string | null;
@@ -24,7 +24,7 @@ export interface Order {
   id: string;
   orderNumber: number;
   type: 'MESA' | 'BALCAO';
-  tableNumber?: number;
+  tableNumber?: number | null;
   status: 'PENDING' | 'PREPARING' | 'READY' | 'DELIVERED' | 'CANCELLED';
   notes?: string | null;
   items: OrderItem[];
@@ -44,7 +44,7 @@ export interface CreateOrderItemInput {
 
 export interface CreateOrderInput {
   type: 'MESA' | 'BALCAO';
-  tableNumber?: number;
+  tableNumber?: number | null;
   notes?: string;
   discount?: number;
   items: CreateOrderItemInput[];

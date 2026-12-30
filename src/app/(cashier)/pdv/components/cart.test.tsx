@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import Cart from './cart';
 import type { CartItem } from './cart';
 
@@ -105,6 +106,91 @@ describe('Cart', () => {
     expect(
       screen.getByText('Sem saldo: produza ou registre entrada'),
     ).toBeInTheDocument();
+  });
+
+  it('clears a stale error when the failing item is removed and enables confirm for remaining items', () => {
+    const props = renderCart([
+      kgItem(),
+      kgItem({ itemId: 'item-un', name: 'Salgado', unit: 'UN', quantity: 1, availableStock: 5 }),
+    ]);
+    fireEvent.change(screen.getByLabelText('Quantidade de Arroz'), {
+      target: { value: '3' },
+    });
+    const confirm = screen.getByRole('button', { name: 'Confirmar Pedido' });
+    expect(confirm).toBeDisabled();
+
+    fireEvent.click(screen.getByLabelText('Remover Arroz'));
+
+    expect(props.onRemove).toHaveBeenCalledWith('item-kg');
+    expect(confirm).toBeEnabled();
+    expect(screen.queryByText('Sem saldo: produza ou registre entrada')).not.toBeInTheDocument();
+  });
+
+  it('has a stateful remove flow that keeps confirm enabled without ghost errors', () => {
+    function Harness() {
+      const [items, setItems] = useState<CartItem[]>([
+        kgItem(),
+        kgItem({ itemId: 'item-un', name: 'Salgado', unit: 'UN', quantity: 1, availableStock: 5 }),
+      ]);
+      return (
+        <Cart
+          items={items}
+          discount={0}
+          error={null}
+          onQuantityChange={(itemId, quantity) =>
+            setItems((prev) =>
+              prev.map((i) => (i.itemId === itemId ? { ...i, quantity } : i)),
+            )
+          }
+          onNotesChange={() => {}}
+          onRemove={(itemId) => setItems((prev) => prev.filter((i) => i.itemId !== itemId))}
+          onDiscountChange={() => {}}
+          onConfirm={() => {}}
+          isSubmitting={false}
+        />
+      );
+    }
+    render(<Harness />);
+
+    fireEvent.change(screen.getByLabelText('Quantidade de Arroz'), {
+      target: { value: '3' },
+    });
+    expect(screen.getByText('Sem saldo: produza ou registre entrada')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar Pedido' })).toBeDisabled();
+
+    fireEvent.click(screen.getByLabelText('Remover Arroz'));
+
+    expect(screen.queryByLabelText('Quantidade de Arroz')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sem saldo: produza ou registre entrada')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar Pedido' })).toBeEnabled();
+  });
+
+  it('clears the error and syncs the input when quantity changes externally', async () => {
+    const props: React.ComponentProps<typeof Cart> = {
+      items: [kgItem({ availableStock: 2.5 })],
+      discount: 0,
+      error: null,
+      onQuantityChange: jest.fn(),
+      onNotesChange: jest.fn(),
+      onRemove: jest.fn(),
+      onDiscountChange: jest.fn(),
+      onConfirm: jest.fn(),
+      isSubmitting: false,
+    };
+    const { rerender } = render(<Cart {...props} />);
+    fireEvent.change(screen.getByLabelText('Quantidade de Arroz'), {
+      target: { value: '3' },
+    });
+    expect(screen.getByText('Sem saldo: produza ou registre entrada')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar Pedido' })).toBeDisabled();
+
+    rerender(<Cart {...props} items={[kgItem({ quantity: 0.5, availableStock: 2.5 })]} />);
+
+    await waitFor(() =>
+      expect(screen.queryByText('Sem saldo: produza ou registre entrada')).not.toBeInTheDocument(),
+    );
+    expect(screen.getByLabelText('Quantidade de Arroz')).toHaveValue('0,5');
+    expect(screen.getByRole('button', { name: 'Confirmar Pedido' })).toBeEnabled();
   });
 
   it('shows the submit error as an alert and keeps items rendered', () => {

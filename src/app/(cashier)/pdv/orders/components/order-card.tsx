@@ -18,6 +18,8 @@ import { formatDistanceToNow } from 'date-fns';
 import { formatBRL, formatQuantity } from '@/lib/number';
 import { extractApiError } from '@/lib/api-error';
 import {
+  formatQuantityInput,
+  roundQuantity,
   SEM_SALDO_MESSAGE,
   validateSaleQuantity,
 } from '@/lib/sale-quantity';
@@ -34,6 +36,13 @@ const statusConfig: Record<string, { label: string; variant: 'default' | 'second
 interface Props {
   order: Order;
 }
+
+const initialQuantityFor = (item: MenuItem): string => {
+  const available = roundQuantity(Number(item.stock ?? 0));
+  const initial =
+    item.unit === 'UN' ? 1 : roundQuantity(Math.min(1, available));
+  return formatQuantityInput(initial > 0 ? initial : 0);
+};
 
 export default function OrderCard({ order }: Props) {
   const { user } = useAuth();
@@ -113,7 +122,7 @@ export default function OrderCard({ order }: Props) {
         quantity,
         notes: notesInput.trim() ? notesInput.trim() : undefined,
       });
-      setQuantityInput('1');
+      setQuantityInput(initialQuantityFor(selectedItem));
       setNotesInput('');
     } catch (err) {
       setActionError(extractApiError(err));
@@ -203,8 +212,10 @@ export default function OrderCard({ order }: Props) {
               aria-label="Item para adicionar"
               value={selectedItemId}
               onChange={(e) => {
-                setSelectedItemId(e.target.value);
-                setQuantityInput('1');
+                const nextId = e.target.value;
+                setSelectedItemId(nextId);
+                const nextItem = sellableMenu.find((i) => i.id === nextId);
+                setQuantityInput(nextItem ? initialQuantityFor(nextItem) : '1');
                 setActionError(null);
                 setStockWarning(null);
               }}
