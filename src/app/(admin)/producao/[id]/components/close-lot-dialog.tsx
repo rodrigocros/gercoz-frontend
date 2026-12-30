@@ -133,13 +133,23 @@ export default function CloseLotDialog({
     inputKey: string;
     data: CloseAllocationPreview;
   } | null>(null);
+  const previewInput = buildAllocationPreviewInput(values, outputs);
+  const previewInputKey = previewInput ? JSON.stringify(previewInput) : '';
+  const latestPreviewInputKey = useRef(previewInputKey);
+  latestPreviewInputKey.current = open ? previewInputKey : '';
+  const openRef = useRef(open);
+  openRef.current = open;
+  const statusRef = useRef(order.status);
+  statusRef.current = order.status;
   const reviewRequestId = useRef(0);
+  const reviewedPreviewKeyRef = useRef('');
 
   const snapshotSignature = outputSnapshotSignature(order);
 
   useEffect(() => {
+    reviewRequestId.current += 1;
     if (open) {
-      reviewRequestId.current += 1;
+      reviewedPreviewKeyRef.current = '';
       setValues(initialCloseLotValues(order));
       setErrors({ outputs: {} });
       setError(null);
@@ -148,22 +158,38 @@ export default function CloseLotDialog({
       setDebouncedPreviewInput(null);
       setReviewing(false);
       setConfirmedPreview(null);
+    } else {
+      latestPreviewInputKey.current = '';
+      reviewedPreviewKeyRef.current = '';
+      setConfirmOpen(false);
+      setDebouncedPreviewInput(null);
+      setReviewing(false);
+      setConfirmedPreview(null);
     }
+    return () => {
+      reviewRequestId.current += 1;
+      latestPreviewInputKey.current = '';
+      reviewedPreviewKeyRef.current = '';
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, snapshotSignature]);
 
   useEffect(() => {
-    if (open && order.status !== 'IN_PROGRESS') {
-      onOpenChange(false);
+    if (order.status !== 'IN_PROGRESS') {
+      reviewRequestId.current += 1;
+      latestPreviewInputKey.current = '';
+      reviewedPreviewKeyRef.current = '';
+      setConfirmOpen(false);
+      setReviewing(false);
+      setConfirmedPreview(null);
+      if (open) onOpenChange(false);
     }
   }, [open, order.status, onOpenChange]);
 
-  const previewInput = buildAllocationPreviewInput(values, outputs);
-  const previewInputKey = previewInput ? JSON.stringify(previewInput) : '';
-  const latestPreviewInputKey = useRef(previewInputKey);
-  latestPreviewInputKey.current = previewInputKey;
-
   useEffect(() => {
+    if (reviewedPreviewKeyRef.current !== previewInputKey) {
+      reviewedPreviewKeyRef.current = '';
+    }
     reviewRequestId.current += 1;
     setConfirmedPreview(null);
     setReviewing(false);
@@ -175,6 +201,7 @@ export default function CloseLotDialog({
       return;
     }
     const timer = setTimeout(() => {
+      if (reviewedPreviewKeyRef.current === previewInputKey) return;
       setDebouncedPreviewInput(
         JSON.parse(previewInputKey) as CloseProductionOrderInput,
       );
@@ -257,18 +284,21 @@ export default function CloseLotDialog({
     const inputKey = JSON.stringify(previewInput);
     const requestId = reviewRequestId.current + 1;
     reviewRequestId.current = requestId;
-    setDebouncedPreviewInput(previewInput);
+    reviewedPreviewKeyRef.current = inputKey;
     setConfirmedPreview(null);
     setReviewing(true);
+    const isCurrentReview = (): boolean =>
+      requestId === reviewRequestId.current &&
+      latestPreviewInputKey.current === inputKey &&
+      openRef.current &&
+      statusRef.current === 'IN_PROGRESS';
     try {
       const data = await fetchAllocationPreview(order.id, previewInput);
-      if (requestId !== reviewRequestId.current) return;
-      if (latestPreviewInputKey.current !== inputKey) return;
+      if (!isCurrentReview()) return;
       setConfirmedPreview({ inputKey, data });
       setConfirmOpen(true);
     } catch (err) {
-      if (requestId !== reviewRequestId.current) return;
-      if (latestPreviewInputKey.current !== inputKey) return;
+      if (!isCurrentReview()) return;
       setConfirmedPreview(null);
       setError(
         `Não foi possível calcular o custo final por saída: ${extractApiError(err)}`,
@@ -280,6 +310,7 @@ export default function CloseLotDialog({
 
   const handleConfirm = async () => {
     setError(null);
+    if (!openRef.current || statusRef.current !== 'IN_PROGRESS') return;
     if (!confirmedAllocation) {
       setError(
         'Recalcule o custo final por saída antes de confirmar o fechamento.',
@@ -289,7 +320,7 @@ export default function CloseLotDialog({
     try {
       await close.mutateAsync({
         id: order.id,
-        ...buildCloseLotInput(values, outputs, confirmDivergence),
+        ...buildCloseLotInput(values, outputs, confirmDivergence, order),
       });
       setConfirmOpen(false);
       setConfirmedPreview(null);
@@ -628,7 +659,7 @@ export default function CloseLotDialog({
       </Dialog>
 
       <ConfirmDialog
-        open={confirmOpen}
+        open={open && confirmOpen}
         title="Fechar lote?"
         description={
           <span className="block space-y-2">

@@ -729,6 +729,7 @@ type SnapshotOrderFields = Pick<ProductionOrderDetail, 'id' | 'outputs'> &
       | 'batches'
       | 'shift'
       | 'team'
+      | 'losses'
     >
   >;
 
@@ -750,6 +751,19 @@ export const outputSnapshotSignature = (order: SnapshotOrderFields): string => {
       ].join(':'),
     )
     .join('|');
+  const losses = [...(order.losses ?? [])]
+    .map((loss) =>
+      [
+        loss.kind,
+        loss.productionOutputId ?? '',
+        loss.itemId ?? '',
+        loss.reason ?? '',
+        loss.quantity,
+        loss.costValue,
+      ].join(':'),
+    )
+    .sort()
+    .join('|');
   const fields = [
     order.leftoverDestination ?? '',
     order.packagingCost ?? '',
@@ -763,7 +777,7 @@ export const outputSnapshotSignature = (order: SnapshotOrderFields): string => {
     order.shift ?? '',
     order.team ?? '',
   ].join('#');
-  return `${order.id}#${fields}#${outputs}`;
+  return `${order.id}#${fields}#${outputs}#${losses}`;
 };
 
 export type OutputFieldErrors = Partial<
@@ -899,24 +913,41 @@ export const buildOutputsPayload = (
     return payload;
   });
 
+type CloseLotOrderFields = Partial<
+  Pick<
+    ProductionOrderDetail,
+    'leftoverDestination' | 'packagingCost' | 'otherCosts' | 'notes'
+  >
+>;
+
 export const buildCloseLotInput = (
   values: CloseLotValues,
   outputs: ProductionOutputDetail[],
   confirmDivergence = false,
+  order?: CloseLotOrderFields,
 ): CloseProductionOrderInput => {
   const input: CloseProductionOrderInput = {
     outputs: buildOutputsPayload(outputs, values.outputs),
   };
   if (confirmDivergence) input.confirmDivergence = true;
 
-  if (values.leftoverDestination.trim()) {
-    input.leftoverDestination = values.leftoverDestination.trim();
-  }
+  const setText = (
+    field: 'leftoverDestination' | 'notes',
+    raw: string,
+  ): void => {
+    const trimmed = raw.trim();
+    if (trimmed) input[field] = trimmed;
+    else if (order?.[field]) input[field] = '';
+  };
+
+  setText('leftoverDestination', values.leftoverDestination);
   const packaging = parseDecimal(values.packagingCost);
   if (packaging !== undefined) input.packagingCost = packaging;
+  else if (order?.packagingCost) input.packagingCost = 0;
   const other = parseDecimal(values.otherCosts);
   if (other !== undefined) input.otherCosts = other;
-  if (values.notes.trim()) input.notes = values.notes.trim();
+  else if (order?.otherCosts) input.otherCosts = 0;
+  setText('notes', values.notes);
   return input;
 };
 

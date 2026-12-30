@@ -1,5 +1,6 @@
 import {
   allowedActions, buildAllocationPreviewInput, buildCloseInput,
+  buildCloseLotInput,
   buildConsumptionInput,
   buildConsumptionUpdateInput, buildControlInput, buildCorrectInput,
   buildCorrectWithOutputsInput, buildCreateInput, buildOutputsPayload,
@@ -14,7 +15,7 @@ import {
   validateCorrect, validateCorrectWithOutputs,
   validateNewLot, validateOutputValues, validatePlanning,
 } from './production';
-import type { ProductionOrderDetail, ProductionOutputDetail } from '@/types/production';
+import type { ProductionLossDetail, ProductionOrderDetail, ProductionOutputDetail } from '@/types/production';
 
 describe('rótulos e variantes', () => {
   it('traduz os status', () => {
@@ -776,6 +777,84 @@ describe('fechamento e correção por saídas', () => {
       expect(outputSnapshotSignature({ ...base, ...change })).not.toBe(
         baseSignature,
       );
+    }
+  });
+
+  it('envia limpeza explícita de campos de topo ao fechar após esvaziá-los', () => {
+    const outputs = [outputFixture({ goodQuantity: null })];
+    const order = orderFixture({
+      packagingCost: 10,
+      otherCosts: 5,
+      leftoverDestination: 'Equipe',
+      notes: 'Observação antiga',
+      outputs,
+    });
+    const values = {
+      ...initialCloseLotValues(order),
+      leftoverDestination: '',
+      packagingCost: '',
+      otherCosts: '',
+      notes: '',
+      outputs: {
+        'so-1': {
+          goodQuantity: '7,5',
+          abnormalLossQuantity: '0',
+          wasteQuantity: '0',
+          notes: '',
+        },
+      },
+    };
+    expect(buildCloseLotInput(values, outputs, false, order)).toEqual({
+      packagingCost: 0,
+      otherCosts: 0,
+      leftoverDestination: '',
+      notes: '',
+      outputs: [{ sheetOutputId: 'so-1', goodQuantity: 7.5 }],
+    });
+
+    expect(
+      buildCloseLotInput(
+        { ...values, notes: '', leftoverDestination: '' },
+        outputs,
+        false,
+        orderFixture({ outputs }),
+      ),
+    ).not.toHaveProperty('notes');
+  });
+
+  it('detecta mudança em motivos e valores das perdas no snapshot', () => {
+    const loss = {
+      id: 'loss-1',
+      productionOutputId: 'out-1',
+      itemId: 'item-1',
+      itemName: 'Arroz cozido',
+      kind: 'ABNORMAL_LOSS' as const,
+      quantity: 0.5,
+      unit: 'KG' as const,
+      costValue: 5,
+      reason: 'Queimou no fundo',
+      createdBy: 'u1',
+      createdAt: '2026-12-10T08:00:00.000Z',
+    };
+    const base = orderFixture({ losses: [loss] });
+    const signature = outputSnapshotSignature(base);
+    expect(outputSnapshotSignature(orderFixture({ losses: [{ ...loss }] }))).toBe(
+      signature,
+    );
+    const changes: Partial<ProductionLossDetail>[] = [
+      { reason: 'Sobrou' },
+      { kind: 'WASTE' },
+      { productionOutputId: 'out-2' },
+      { itemId: 'item-2' },
+      { quantity: 1 },
+      { costValue: 4 },
+    ];
+    for (const change of changes) {
+      expect(
+        outputSnapshotSignature(
+          orderFixture({ losses: [{ ...loss, ...change }] }),
+        ),
+      ).not.toBe(signature);
     }
   });
 
