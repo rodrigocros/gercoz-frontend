@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatDistanceToNow } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { formatQuantity } from '@/lib/number';
 
 interface Props {
   order: Order;
@@ -43,10 +44,10 @@ export default function KdsCard({ order }: Props) {
       </CardHeader>
       <CardContent>
         <ul className="space-y-2 mb-4">
-          {order.items.map((item, idx) => (
-            <li key={idx} className="text-sm">
+          {order.items.map((item) => (
+            <li key={item.id} className="text-sm">
               <span className="font-semibold">
-                {item.quantity}× {item.name}
+                {formatQuantity(item.quantity, item.unit ?? 'UN')} × {item.name}
               </span>
               {item.notes && (
                 <p className="text-xs text-gray-500 italic ml-4">{item.notes}</p>

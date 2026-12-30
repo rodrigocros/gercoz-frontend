@@ -11,7 +11,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { formatBRL } from '@/lib/number';
+import { extractApiError } from '@/lib/api-error';
+import { formatBRL, formatQuantity } from '@/lib/number';
+import {
+  quantityStep,
+  roundQuantity,
+  SEM_SALDO_MESSAGE,
+} from '@/lib/sale-quantity';
 
 export default function PdvPage() {
   const { data: menu = [] } = useMenu();
@@ -24,12 +30,17 @@ export default function PdvPage() {
   const [activeCategory, setActiveCategory] = useState('all');
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [discount, setDiscount] = useState(0);
+  const [cartError, setCartError] = useState<string | null>(null);
+  const [stockAlerts, setStockAlerts] = useState<Record<string, string>>({});
 
   const filteredMenu = useMemo(
     () =>
-      menu.filter((item: MenuItem) => {
+      (menu as MenuItem[]).filter((item: MenuItem) => {
         if (!item.isActive) return false;
-        const matchesSearch = item.name.toLowerCase().includes(search.toLowerCase());
+        if (item.canSell === false) return false;
+        const matchesSearch = item.name
+          .toLowerCase()
+          .includes(search.toLowerCase());
         const matchesCategory =
           activeCategory === 'all' || item.categoryId === activeCategory;
         return matchesSearch && matchesCategory;
@@ -37,56 +48,97 @@ export default function PdvPage() {
     [menu, search, activeCategory],
   );
 
-  const addToCart = (product: MenuItem) => {
-    setCartItems((prev) => {
-      const existing = prev.find((i) => i.productId === product.id);
-      if (existing) {
-        return prev.map((i) =>
-          i.productId === product.id ? { ...i, quantity: i.quantity + 1 } : i,
-        );
-      }
-      return [
+  const addToCart = (item: MenuItem) => {
+    const available = roundQuantity(Number(item.stock ?? 0));
+    if (available <= 0) {
+      setStockAlerts((prev) => ({
         ...prev,
-        {
-          productId: product.id,
-          name: product.name,
-          quantity: 1,
-          unitPrice: product.salePrice,
-          notes: '',
-        },
-      ];
-    });
+        [item.id]: SEM_SALDO_MESSAGE,
+      }));
+      return;
+    }
+
+    const clearAlert = () => {
+      setStockAlerts((alerts) => {
+        if (!(item.id in alerts)) return alerts;
+        const nextAlerts = { ...alerts };
+        delete nextAlerts[item.id];
+        return nextAlerts;
+      });
+    };
+
+    const existing = cartItems.find((i) => i.itemId === item.id);
+    if (existing) {
+      const next = roundQuantity(
+        existing.quantity + quantityStep(item.unit),
+      );
+      if (next > available) {
+        setStockAlerts((alerts) => ({
+          ...alerts,
+          [item.id]: SEM_SALDO_MESSAGE,
+        }));
+        return;
+      }
+      clearAlert();
+      setCartItems((prev) =>
+        prev.map((i) =>
+          i.itemId === item.id ? { ...i, quantity: next } : i,
+        ),
+      );
+      return;
+    }
+
+    const initial =
+      item.unit === 'UN' ? 1 : roundQuantity(Math.min(1, available));
+    if (initial <= 0 || initial > available) {
+      setStockAlerts((alerts) => ({
+        ...alerts,
+        [item.id]: SEM_SALDO_MESSAGE,
+      }));
+      return;
+    }
+    clearAlert();
+    setCartItems((prev) => [
+      ...prev,
+      {
+        itemId: item.id,
+        name: item.name,
+        unit: item.unit,
+        quantity: initial,
+        unitPrice: item.salePrice,
+        notes: '',
+        availableStock: available,
+      },
+    ]);
   };
 
-  const handleQuantityChange = (productId: string, delta: number) => {
+  const handleQuantityChange = (itemId: string, quantity: number) => {
     setCartItems((prev) =>
       prev
-        .map((i) =>
-          i.productId === productId ? { ...i, quantity: i.quantity + delta } : i,
-        )
+        .map((i) => (i.itemId === itemId ? { ...i, quantity } : i))
         .filter((i) => i.quantity > 0),
     );
   };
 
-  const handleNotesChange = (productId: string, notes: string) => {
+  const handleNotesChange = (itemId: string, notes: string) => {
     setCartItems((prev) =>
-      prev.map((i) => (i.productId === productId ? { ...i, notes } : i)),
+      prev.map((i) => (i.itemId === itemId ? { ...i, notes } : i)),
     );
   };
 
-  const handleRemove = (productId: string) => {
-    setCartItems((prev) => prev.filter((i) => i.productId !== productId));
+  const handleRemove = (itemId: string) => {
+    setCartItems((prev) => prev.filter((i) => i.itemId !== itemId));
   };
 
   const handleConfirm = async () => {
+    setCartError(null);
     try {
       await createOrder.mutateAsync({
         type: orderType,
         tableNumber: orderType === 'MESA' ? Number(tableNumber) : undefined,
-        items: cartItems.map(({ productId, quantity, unitPrice, notes }) => ({
-          productId,
+        items: cartItems.map(({ itemId, quantity, notes }) => ({
+          itemId,
           quantity,
-          unitPrice,
           notes: notes || undefined,
         })),
         discount: discount || undefined,
@@ -94,8 +146,9 @@ export default function PdvPage() {
       setCartItems([]);
       setDiscount(0);
       setTableNumber('');
-    } catch {
-      // error handled silently; API errors visible in network tab
+      setStockAlerts({});
+    } catch (err) {
+      setCartError(extractApiError(err));
     }
   };
 
@@ -124,6 +177,7 @@ export default function PdvPage() {
               <Label className="text-sm shrink-0">Nº Mesa</Label>
               <Input
                 type="number"
+                aria-label="Nº Mesa"
                 value={tableNumber}
                 onChange={(e) => setTableNumber(e.target.value)}
                 className="w-20 h-8"
@@ -138,7 +192,11 @@ export default function PdvPage() {
           />
         </div>
 
-        <Tabs value={activeCategory} onValueChange={setActiveCategory} className="mb-3 max-w-full overflow-x-auto">
+        <Tabs
+          value={activeCategory}
+          onValueChange={setActiveCategory}
+          className="mb-3 max-w-full overflow-x-auto"
+        >
           <TabsList>
             <TabsTrigger value="all">Todos</TabsTrigger>
             {categories.map((c: { id: string; name: string }) => (
@@ -150,23 +208,50 @@ export default function PdvPage() {
         </Tabs>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {filteredMenu.map((item: MenuItem) => (
-            <button
-              key={item.id}
-              onClick={() => addToCart(item)}
-              className="min-w-0 rounded-lg border p-3 text-left transition-transform hover:bg-gray-50 active:scale-95"
-            >
-              <p className="font-medium text-sm">{item.name}</p>
-              <p className="text-green-700 font-semibold text-sm mt-1">
-                {formatBRL(item.salePrice)}
-              </p>
-              {cartItems.find((i) => i.productId === item.id) && (
-                <Badge variant="secondary" className="mt-1 text-xs">
-                  {cartItems.find((i) => i.productId === item.id)?.quantity}x
-                </Badge>
-              )}
-            </button>
-          ))}
+          {filteredMenu.map((item: MenuItem) => {
+            const available = roundQuantity(Number(item.stock ?? 0));
+            const cartQty =
+              cartItems.find((i) => i.itemId === item.id)?.quantity ?? 0;
+            const nextAdd = cartQty
+              ? roundQuantity(cartQty + quantityStep(item.unit))
+              : item.unit === 'UN'
+                ? 1
+                : roundQuantity(Math.min(1, available));
+            const cannotAdd =
+              available <= 0 || nextAdd <= 0 || nextAdd > available;
+            const showWarning = cannotAdd || !!stockAlerts[item.id];
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-label={`Adicionar ${item.name}`}
+                onClick={() => addToCart(item)}
+                disabled={cannotAdd}
+                className="min-w-0 rounded-lg border p-3 text-left transition-transform hover:bg-gray-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <p className="font-medium text-sm">{item.name}</p>
+                <p className="text-green-700 font-semibold text-sm mt-1">
+                  {formatBRL(item.salePrice)}
+                </p>
+                <p className="text-xs text-gray-500 mt-1">
+                  Saldo: {formatQuantity(available, item.unit)}
+                </p>
+                <p className="text-[11px] text-gray-400">
+                  Unidade: {item.unit}
+                </p>
+                {cartQty > 0 && (
+                  <Badge variant="secondary" className="mt-1 text-xs">
+                    {formatQuantity(cartQty, item.unit)}
+                  </Badge>
+                )}
+                {showWarning && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {SEM_SALDO_MESSAGE}
+                  </p>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -174,6 +259,7 @@ export default function PdvPage() {
         <Cart
           items={cartItems}
           discount={discount}
+          error={cartError}
           onQuantityChange={handleQuantityChange}
           onNotesChange={handleNotesChange}
           onRemove={handleRemove}

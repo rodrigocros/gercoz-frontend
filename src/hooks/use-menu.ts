@@ -1,15 +1,19 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import type { Unit } from '@/types/technical-sheet';
 
 export interface MenuItem {
   id: string;
   name: string;
-  description?: string;
-  categoryId?: string;
-  categoryName?: string;
+  description?: string | null;
+  categoryId?: string | null;
+  categoryName?: string | null;
   salePrice: number;
   preparationTime: number;
   isActive: boolean;
+  unit: Unit;
+  stock: number;
+  canSell?: boolean;
 }
 
 export const useMenu = () =>

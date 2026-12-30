@@ -1,23 +1,35 @@
 'use client';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatBRL } from '@/lib/number';
+import { formatBRL, formatQuantity } from '@/lib/number';
+import {
+  formatQuantityInput,
+  quantityStep,
+  roundQuantity,
+  SEM_SALDO_MESSAGE,
+  validateSaleQuantity,
+} from '@/lib/sale-quantity';
+import type { Unit } from '@/types/technical-sheet';
 
 export interface CartItem {
-  productId: string;
+  itemId: string;
   name: string;
+  unit: Unit;
   quantity: number;
   unitPrice: number;
   notes: string;
+  availableStock: number;
 }
 
 interface Props {
   items: CartItem[];
   discount: number;
-  onQuantityChange: (productId: string, delta: number) => void;
-  onNotesChange: (productId: string, notes: string) => void;
-  onRemove: (productId: string) => void;
+  error?: string | null;
+  onQuantityChange: (itemId: string, quantity: number) => void;
+  onNotesChange: (itemId: string, notes: string) => void;
+  onRemove: (itemId: string) => void;
   onDiscountChange: (value: number) => void;
   onConfirm: () => void;
   isSubmitting: boolean;
@@ -26,6 +38,7 @@ interface Props {
 export default function Cart({
   items,
   discount,
+  error = null,
   onQuantityChange,
   onNotesChange,
   onRemove,
@@ -33,8 +46,84 @@ export default function Cart({
   onConfirm,
   isSubmitting,
 }: Props) {
-  const subtotal = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [lineErrors, setLineErrors] = useState<Record<string, string>>({});
+  const prevQuantities = useRef<Record<string, number>>({});
+
+  // Sincroniza o texto do input apenas quando a quantidade muda por fora
+  // (ex.: botão do cardápio ou +/-), sem atrapalhar o que o usuário digita.
+  useEffect(() => {
+    setDrafts((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const item of items) {
+        const prevQty = prevQuantities.current[item.itemId];
+        const current = prev[item.itemId];
+        if (
+          current === undefined ||
+          prevQty === undefined ||
+          Math.abs(prevQty - item.quantity) > 1e-9
+        ) {
+          next[item.itemId] = formatQuantityInput(item.quantity);
+          changed = true;
+        }
+      }
+      prevQuantities.current = Object.fromEntries(
+        items.map((item) => [item.itemId, item.quantity]),
+      );
+      return changed ? next : prev;
+    });
+  }, [items]);
+
+  const subtotal = items.reduce(
+    (s, i) => s + i.unitPrice * i.quantity,
+    0,
+  );
   const total = Math.max(0, subtotal - discount);
+  const hasLineErrors = Object.keys(lineErrors).length > 0;
+
+  const handleInputChange = (item: CartItem, value: string) => {
+    setDrafts((prev) => ({ ...prev, [item.itemId]: value }));
+    const { quantity, error: validationError } = validateSaleQuantity(
+      value,
+      item.unit,
+      item.availableStock,
+    );
+    setLineErrors((prev) => {
+      const next = { ...prev };
+      if (validationError) next[item.itemId] = validationError;
+      else delete next[item.itemId];
+      return next;
+    });
+    if (quantity !== undefined) onQuantityChange(item.itemId, quantity);
+  };
+
+  const handleDelta = (item: CartItem, direction: 1 | -1) => {
+    const next = roundQuantity(
+      item.quantity + direction * quantityStep(item.unit),
+    );
+    if (next <= 0) {
+      if (direction < 0) onRemove(item.itemId);
+      return;
+    }
+    if (next > roundQuantity(item.availableStock)) {
+      setLineErrors((prev) => ({
+        ...prev,
+        [item.itemId]: SEM_SALDO_MESSAGE,
+      }));
+      return;
+    }
+    setLineErrors((prev) => {
+      const nextErrors = { ...prev };
+      delete nextErrors[item.itemId];
+      return nextErrors;
+    });
+    setDrafts((prev) => ({
+      ...prev,
+      [item.itemId]: formatQuantityInput(next),
+    }));
+    onQuantityChange(item.itemId, next);
+  };
 
   return (
     <div className="flex flex-col md:h-full">
@@ -46,47 +135,74 @@ export default function Cart({
             Nenhum item adicionado.
           </p>
         )}
-        {items.map((item) => (
-          <div key={item.productId} className="border rounded p-2 space-y-1">
-            <div className="flex justify-between items-center">
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{item.name}</span>
-              <button
-                onClick={() => onRemove(item.productId)}
-                className="text-red-400 text-xs hover:text-red-600"
-              >
-                remover
-              </button>
+        {items.map((item) => {
+          const lineError = lineErrors[item.itemId];
+          return (
+            <div key={item.itemId} className="border rounded p-2 space-y-1">
+              <div className="flex justify-between items-center">
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                  {item.name}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remover ${item.name}`}
+                  onClick={() => onRemove(item.itemId)}
+                  className="text-red-400 text-xs hover:text-red-600"
+                >
+                  remover
+                </button>
+              </div>
+              <p className="text-[11px] text-gray-500">
+                Saldo: {formatQuantity(item.availableStock, item.unit)}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-6 w-6 p-0"
+                  aria-label={`Diminuir ${item.name}`}
+                  onClick={() => handleDelta(item, -1)}
+                >
+                  −
+                </Button>
+                <Input
+                  aria-label={`Quantidade de ${item.name}`}
+                  inputMode="decimal"
+                  value={drafts[item.itemId] ?? formatQuantityInput(item.quantity)}
+                  onChange={(e) => handleInputChange(item, e.target.value)}
+                  className="h-6 w-16 px-1 text-center text-sm"
+                />
+                <span className="text-xs text-gray-500">{item.unit}</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-6 w-6 p-0"
+                  aria-label={`Aumentar ${item.name}`}
+                  onClick={() => handleDelta(item, 1)}
+                >
+                  +
+                </Button>
+                <span className="text-sm text-gray-500 ml-auto">
+                  {formatBRL(item.unitPrice * item.quantity)}
+                </span>
+              </div>
+              {lineError && (
+                <p
+                  role={lineError === SEM_SALDO_MESSAGE ? 'alert' : undefined}
+                  className="text-xs text-red-600"
+                >
+                  {lineError}
+                </p>
+              )}
+              <Input
+                placeholder="Observações..."
+                value={item.notes}
+                onChange={(e) => onNotesChange(item.itemId, e.target.value)}
+                className="h-7 text-xs"
+              />
             </div>
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-6 w-6 p-0"
-                onClick={() => onQuantityChange(item.productId, -1)}
-              >
-                −
-              </Button>
-              <span className="text-sm w-6 text-center">{item.quantity}</span>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-6 w-6 p-0"
-                onClick={() => onQuantityChange(item.productId, 1)}
-              >
-                +
-              </Button>
-              <span className="text-sm text-gray-500 ml-auto">
-                {formatBRL(item.unitPrice * item.quantity)}
-              </span>
-            </div>
-            <Input
-              placeholder="Observações..."
-              value={item.notes}
-              onChange={(e) => onNotesChange(item.productId, e.target.value)}
-              className="h-7 text-xs"
-            />
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="border-t pt-3 space-y-2 mt-3">
@@ -95,7 +211,9 @@ export default function Cart({
           <span>{formatBRL(subtotal)}</span>
         </div>
         <div className="flex items-center gap-2">
-          <Label className="text-sm text-gray-500 shrink-0">Desconto R$</Label>
+          <Label className="text-sm text-gray-500 shrink-0">
+            Desconto R$
+          </Label>
           <Input
             type="number"
             step="0.01"
@@ -109,10 +227,18 @@ export default function Cart({
           <span>Total</span>
           <span>{formatBRL(total)}</span>
         </div>
+        {error && (
+          <p
+            role="alert"
+            className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700"
+          >
+            {error}
+          </p>
+        )}
         <Button
           className="w-full"
           onClick={onConfirm}
-          disabled={items.length === 0 || isSubmitting}
+          disabled={items.length === 0 || isSubmitting || hasLineErrors}
         >
           {isSubmitting ? 'Enviando...' : 'Confirmar Pedido'}
         </Button>
