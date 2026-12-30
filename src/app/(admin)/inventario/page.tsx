@@ -13,8 +13,18 @@ const ALLOWED_ROLES = ['ADMIN', 'CHEF', 'COOK'];
 type TabValue = 'agenda' | 'counts' | 'policies';
 
 export default function InventarioPage() {
-  const { user } = useAuth();
+  const { user, isInitializing } = useAuth();
   const [tab, setTab] = useState<TabValue>('agenda');
+
+  if (isInitializing) {
+    return (
+      <div className="p-6">
+        <p role="status" className="text-sm text-muted-foreground">
+          Carregando...
+        </p>
+      </div>
+    );
+  }
 
   const role = user?.role;
   if (!role) return null;

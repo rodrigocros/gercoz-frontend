@@ -20,13 +20,18 @@ interface AuthContextValue {
   partialToken: string | null;
   empresas: Empresa[];
   user: User | null;
+  isInitializing: boolean;
+  isReady: boolean;
   login: (email: string, password: string) => Promise<void>;
   selectEmpresa: (restaurantId: string) => Promise<void>;
   switchEmpresa: () => void;
   logout: () => void;
 }
 
-const AuthContext = createContext<AuthContextValue>({} as AuthContextValue);
+const AuthContext = createContext<AuthContextValue>({
+  isInitializing: false,
+  isReady: false,
+} as AuthContextValue);
 
 function decodeToken(token: string): User {
   const payload = JSON.parse(atob(token.split('.')[1]));
@@ -37,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [partialToken, setPartialToken] = useState<string | null>(null);
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
+  const [isInitializing, setIsInitializing] = useState(true);
   const router = useRouter();
 
   useEffect(() => {
@@ -69,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem('partialToken');
       }
     }
+    setIsInitializing(false);
   }, []);
 
   const login = async (email: string, password: string) => {
@@ -134,7 +141,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ partialToken, empresas, user, login, selectEmpresa, switchEmpresa, logout }}>
+    <AuthContext.Provider
+      value={{
+        partialToken,
+        empresas,
+        user,
+        isInitializing,
+        isReady: !isInitializing,
+        login,
+        selectEmpresa,
+        switchEmpresa,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

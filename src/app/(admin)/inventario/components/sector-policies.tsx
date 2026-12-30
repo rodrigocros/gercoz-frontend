@@ -87,6 +87,7 @@ export default function SectorPolicies() {
               onChange={(event) => {
                 setSector(event.target.value);
                 setErrorMessage(null);
+                setSaved(false);
               }}
             />
           </div>
@@ -96,9 +97,10 @@ export default function SectorPolicies() {
             <Select
               items={FREQUENCY_ITEMS}
               value={frequency}
-              onValueChange={(value) =>
-                setFrequency((value as InventoryFrequency) ?? 'MONTHLY')
-              }
+              onValueChange={(value) => {
+                setFrequency((value as InventoryFrequency) ?? 'MONTHLY');
+                setSaved(false);
+              }}
             >
               <SelectTrigger
                 id="policy-frequency"
@@ -140,7 +142,7 @@ export default function SectorPolicies() {
         <h3 className="mb-2 text-sm font-semibold">Políticas cadastradas</h3>
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Carregando...</p>
-        ) : (policies ?? []).length === 0 ? (
+        ) : isError ? null : (policies ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">
             Nenhuma política de setor cadastrada.
           </p>

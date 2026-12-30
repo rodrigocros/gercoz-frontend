@@ -38,6 +38,7 @@ const baseItem = (overrides: Partial<ManagerCountItem> = {}): ManagerCountItem =
   adjustmentApprovedBy: null,
   adjustmentApprovedAt: null,
   adjustmentMovementId: null,
+  adjustmentReason: null,
   exclusionReason: null,
   notes: null,
   item: {
@@ -149,8 +150,9 @@ describe('CountManagerView', () => {
         adjustmentApprovedBy: 'gestor-1',
         adjustmentApprovedAt: '2026-12-29T11:30:00.000Z',
         adjustmentMovementId: 'mov-1',
+        adjustmentReason: 'Ajuste autorizado',
         status: 'VALIDATED',
-        notes: 'Ajuste autorizado',
+        notes: 'Conferido com o gerente',
       }),
     ]);
 
@@ -177,7 +179,10 @@ describe('CountManagerView', () => {
     expect(screen.getByText(/Motivo da exclusão: Item em falta/)).toBeInTheDocument();
     expect(screen.getByText(/Aprovado por gestor-1/)).toBeInTheDocument();
     expect(screen.getByText(/mov-1/)).toBeInTheDocument();
-    expect(screen.getByText(/Ajuste autorizado/)).toBeInTheDocument();
+    expect(screen.getByText('Motivo do ajuste: Ajuste autorizado')).toBeInTheDocument();
+    expect(
+      screen.getByText('Observação do contador: Conferido com o gerente'),
+    ).toBeInTheDocument();
     expect(screen.getByText('Recontagem solicitada')).toBeInTheDocument();
   });
 
@@ -350,6 +355,12 @@ describe('CountManagerView', () => {
     expect(
       within(dialog).getByText(/Itens não contados não serão zerados/),
     ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/bloqueiam o fechamento mensal/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/contagem será validada — e ficará não editável/),
+    ).toBeInTheDocument();
     expect(within(dialog).getByText('Sal')).toBeInTheDocument();
     const costInput = within(dialog).getByLabelText(
       'Custo unitário do saldo inicial de Farinha',
@@ -359,7 +370,7 @@ describe('CountManagerView', () => {
       within(dialog).getByRole('button', { name: 'Confirmar validação' }),
     );
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'Informe o custo unitário do saldo inicial para Farinha',
+      'Informe o custo unitário para dar entrada no saldo inicial de Farinha',
     );
     expect(mockValidate).not.toHaveBeenCalled();
 
@@ -403,5 +414,137 @@ describe('CountManagerView', () => {
       'Item Frango movimentado durante a contagem',
     );
     expect(onRefresh).toHaveBeenCalled();
+  });
+
+  it('ignora divergenceQuantity obsoleto e usa a leitura mais recente (recontagem 0 vs esperado 0)', async () => {
+    const user = userEvent.setup();
+    const stale = baseItem({
+      id: 'ci-stale',
+      itemId: 'agua',
+      expectedQuantity: 0,
+      countedQuantity: 5,
+      countedUnit: 'KG',
+      recountQuantity: 0,
+      divergenceQuantity: 5,
+      item: {
+        ...baseItem().item!,
+        id: 'item-agua',
+        name: 'Água',
+        unit: 'KG',
+        stock: 5,
+        costPrice: 0,
+      },
+    });
+    render(<CountManagerView count={makeCount([stale])} />);
+
+    expect(screen.getByTestId('manager-divergence-agua')).toHaveTextContent('0');
+    expect(
+      screen.queryByLabelText('Custo unitário do saldo inicial de Água'),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Validar contagem' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).queryByLabelText('Custo unitário do saldo inicial de Água'),
+    ).not.toBeInTheDocument();
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Confirmar validação' }),
+    );
+
+    await waitFor(() =>
+      expect(mockValidate).toHaveBeenCalledWith({
+        id: 'count-1',
+        approveAdjustments: true,
+      }),
+    );
+  });
+
+  it('detecta divergência positiva após recontagem que cruza o esperado e exige custo para SKU sem custo', async () => {
+    const user = userEvent.setup();
+    const crossing = baseItem({
+      id: 'ci-oleo',
+      itemId: 'oleo',
+      expectedQuantity: 4,
+      countedQuantity: 2,
+      countedUnit: 'L',
+      recountQuantity: 6,
+      divergenceQuantity: -2,
+      item: {
+        ...baseItem().item!,
+        id: 'item-oleo',
+        name: 'Óleo',
+        unit: 'L',
+        stock: 6,
+        costPrice: 0,
+      },
+    });
+    render(<CountManagerView count={makeCount([crossing])} />);
+
+    expect(screen.getByTestId('manager-divergence-oleo')).toHaveTextContent('+2');
+
+    await user.click(screen.getByRole('button', { name: 'Validar contagem' }));
+    const dialog = await screen.findByRole('dialog');
+    const costInput = within(dialog).getByLabelText(
+      'Custo unitário do saldo inicial de Óleo',
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Confirmar validação' }),
+    );
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Informe o custo unitário para dar entrada no saldo inicial de Óleo',
+    );
+    expect(mockValidate).not.toHaveBeenCalled();
+
+    await user.type(costInput, '3,5');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Confirmar validação' }),
+    );
+    await waitFor(() =>
+      expect(mockValidate).toHaveBeenCalledWith({
+        id: 'count-1',
+        approveAdjustments: true,
+        itemAdjustments: [{ itemId: 'oleo', approve: true, unitCost: 3.5 }],
+      }),
+    );
+  });
+
+  it('não valida custo nem inclui unitCost quando o ajuste individual é rejeitado', async () => {
+    const user = userEvent.setup();
+    const semCusto = baseItem({
+      itemId: 'farinha',
+      expectedQuantity: 0,
+      countedQuantity: 5,
+      countedUnit: 'KG',
+      item: {
+        ...baseItem().item!,
+        id: 'item-farinha',
+        name: 'Farinha',
+        unit: 'KG',
+        stock: 0,
+        costPrice: 0,
+      },
+    });
+    render(<CountManagerView count={makeCount([semCusto])} />);
+
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Aprovar ajuste de Farinha' }),
+    );
+    await user.type(
+      screen.getByLabelText('Custo unitário do saldo inicial de Farinha'),
+      'abc',
+    );
+    await user.click(screen.getByRole('button', { name: 'Validar contagem' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Confirmar validação' }),
+    );
+
+    await waitFor(() =>
+      expect(mockValidate).toHaveBeenCalledWith({
+        id: 'count-1',
+        approveAdjustments: true,
+        itemAdjustments: [{ itemId: 'farinha', approve: false }],
+      }),
+    );
   });
 });

@@ -43,6 +43,30 @@ const recountItem: BlindCountItem = {
   countedAt: '2026-12-29T10:05:00.000Z',
 };
 
+const recountedItem: BlindCountItem = {
+  itemId: 'feijao',
+  name: 'Feijão',
+  unit: 'KG',
+  status: 'COUNTED',
+  countedQuantity: 10,
+  recountQuantity: 4,
+  notes: null,
+  countedAt: '2026-12-29T10:10:00.000Z',
+  recountAt: '2026-12-29T10:20:00.000Z',
+};
+
+const zeroRecountItem: BlindCountItem = {
+  itemId: 'cafe',
+  name: 'Café',
+  unit: 'KG',
+  status: 'COUNTED',
+  countedQuantity: 2,
+  recountQuantity: 0,
+  notes: null,
+  countedAt: '2026-12-29T10:10:00.000Z',
+  recountAt: '2026-12-29T10:20:00.000Z',
+};
+
 const makeCount = (items: BlindCountItem[]): BlindCount => ({
   id: 'count-1',
   type: 'DAILY',
@@ -180,6 +204,59 @@ describe('CountBlindView', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Quantidade inválida');
     expect(mockCountItem).not.toHaveBeenCalled();
+  });
+
+  it('após recontagem concluída exibe a quantidade recontada e zero contado, com marcador Recontado', () => {
+    render(
+      <CountBlindView count={makeCount([recountedItem, zeroRecountItem])} />,
+    );
+
+    const recountedRow = screen.getByTestId('blind-item-feijao');
+    expect(within(recountedRow).getByText(/Contado: 4 KG/)).toBeInTheDocument();
+    expect(within(recountedRow).getByText('Recontado')).toBeInTheDocument();
+    expect(within(recountedRow).queryByText(/10/)).not.toBeInTheDocument();
+    expect(
+      within(recountedRow).getByLabelText('Quantidade de Feijão'),
+    ).toHaveValue('4');
+
+    const zeroRow = screen.getByTestId('blind-item-cafe');
+    expect(
+      within(zeroRow).getByText('0 (zero contado)'),
+    ).toBeInTheDocument();
+    expect(within(zeroRow).getByText('Recontado')).toBeInTheDocument();
+    expect(within(zeroRow).queryByText(/Contado: 2/)).not.toBeInTheDocument();
+    expect(within(zeroRow).getByLabelText('Quantidade de Café')).toHaveValue(
+      '0',
+    );
+  });
+
+  it('ao reeditar item já recontado envia recount:true com a nova quantidade', async () => {
+    const user = userEvent.setup();
+    render(<CountBlindView count={makeCount([recountedItem])} />);
+
+    const input = screen.getByLabelText('Quantidade de Feijão');
+    await user.clear(input);
+    await user.type(input, '5');
+    await user.click(
+      screen.getByRole('button', { name: 'Salvar contagem de Feijão' }),
+    );
+
+    await waitFor(() =>
+      expect(mockCountItem).toHaveBeenCalledWith({
+        id: 'count-1',
+        itemId: 'feijao',
+        quantity: 5,
+        unit: 'KG',
+        recount: true,
+      }),
+    );
+  });
+
+  it('exibe rótulo neutro para observação/motivo da recontagem', () => {
+    render(<CountBlindView count={makeCount([recountItem])} />);
+    expect(
+      screen.getByText('Observação/Motivo: Recontar por divergência'),
+    ).toBeInTheDocument();
   });
 
   it('exibe erro por item devolvido pelo backend', async () => {

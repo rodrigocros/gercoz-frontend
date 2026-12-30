@@ -156,6 +156,7 @@ const managerCount: ManagerCount = {
       adjustmentApprovedBy: null,
       adjustmentApprovedAt: null,
       adjustmentMovementId: null,
+      adjustmentReason: null,
       exclusionReason: null,
       notes: null,
       item: {
@@ -291,6 +292,20 @@ describe('InventarioPage', () => {
     expect(screen.getByText('Leite')).toBeInTheDocument();
   });
 
+  it('filtra agenda por categoria no cliente', async () => {
+    const user = userEvent.setup();
+    render(<InventarioPage />);
+
+    const category = screen.getByRole('combobox', {
+      name: 'Filtrar por categoria',
+    });
+    await user.click(category);
+    await user.click(await screen.findByRole('option', { name: 'Bebidas' }));
+
+    expect(screen.queryByText('Frango')).not.toBeInTheDocument();
+    expect(screen.getByText('Leite')).toBeInTheDocument();
+  });
+
   it('ADMIN navega para Contagens, lista com setor/notas/link e abre formulário de criação', async () => {
     const user = userEvent.setup();
     render(<InventarioPage />);
@@ -385,5 +400,44 @@ describe('InventarioPage', () => {
       'Acesso restrito ao inventário',
     );
     expect(useInventorySchedule).not.toHaveBeenCalled();
+  });
+
+  it('mostra carregamento durante inicialização da autenticação sem alerta de acesso restrito', () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: null,
+      isInitializing: true,
+      isReady: false,
+    });
+    render(<InventarioPage />);
+    expect(screen.getByText('Carregando...')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(useInventorySchedule).not.toHaveBeenCalled();
+  });
+
+  it('redireciona para a contagem criada após sucesso no formulário', async () => {
+    const user = userEvent.setup();
+    const mockCreate = jest
+      .fn()
+      .mockResolvedValue({ id: 'count-new', type: 'DAILY' });
+    (useCreateCount as jest.Mock).mockReturnValue({
+      mutateAsync: mockCreate,
+      isPending: false,
+    });
+    render(<InventarioPage />);
+
+    await user.click(screen.getByRole('tab', { name: 'Contagens' }));
+    await user.click(screen.getByRole('button', { name: 'Nova contagem' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('combobox', { name: 'Tipo de contagem' }),
+    );
+    await user.click(await screen.findByRole('option', { name: 'Diária' }));
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Salvar contagem' }),
+    );
+
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith('/inventario/count-new'),
+    );
   });
 });

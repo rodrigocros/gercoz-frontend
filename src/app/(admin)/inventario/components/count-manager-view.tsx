@@ -55,9 +55,6 @@ const itemNameOf = (item: ManagerCountItem): string =>
   item.item?.name ?? item.itemId;
 
 const computeDivergence = (item: ManagerCountItem): number | null => {
-  if (item.divergenceQuantity !== null && item.divergenceQuantity !== undefined) {
-    return item.divergenceQuantity;
-  }
   const latest = item.recountQuantity ?? item.countedQuantity;
   if (latest === null || latest === undefined) return null;
   return round6(latest - item.expectedQuantity);
@@ -193,37 +190,38 @@ export default function CountManagerView({
       const decision = decisions[item.itemId];
       const approve = decision !== undefined ? decision : batchApprove;
       const reason = (reasons[item.itemId] ?? '').trim();
-      const rawCost = (costs[item.itemId] ?? '').trim();
 
       let unitCost: number | undefined;
-      if (rawCost) {
-        const parsed = parseDecimal(rawCost);
-        if (
-          parsed === undefined ||
-          !Number.isFinite(parsed) ||
-          parsed < 0
-        ) {
-          setValidateError(`Custo unitário inválido para ${name}`);
-          return;
+      if (approve) {
+        const rawCost = (costs[item.itemId] ?? '').trim();
+        if (rawCost) {
+          const parsed = parseDecimal(rawCost);
+          if (
+            parsed === undefined ||
+            !Number.isFinite(parsed) ||
+            parsed < 0
+          ) {
+            setValidateError(`Custo unitário inválido para ${name}`);
+            return;
+          }
+          unitCost = parsed;
         }
-        unitCost = parsed;
       }
 
       const noCost = !item.item || item.item.costPrice <= 0;
-      const needsOpeningCost = noCost && divergence > 0;
+      const needsOpeningCost = approve && noCost && divergence > 0;
       const hasCountedCost =
         item.countedUnitCost !== null &&
         item.countedUnitCost !== undefined &&
         item.countedUnitCost > 0;
 
       if (
-        approve &&
         needsOpeningCost &&
         !hasCountedCost &&
         (unitCost === undefined || unitCost <= 0)
       ) {
         setValidateError(
-          `Informe o custo unitário do saldo inicial para ${name}`,
+          `Informe o custo unitário para dar entrada no saldo inicial de ${name}`,
         );
         return;
       }
@@ -351,7 +349,7 @@ export default function CountManagerView({
                     ) : null}
                     {item.notes ? (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Observação/motivo: {item.notes}
+                        Observação do contador: {item.notes}
                       </p>
                     ) : null}
                   </TableCell>
@@ -471,13 +469,17 @@ export default function CountManagerView({
                     {item.adjustmentApprovedAt ||
                     item.adjustmentQuantity !== null ||
                     item.adjustmentApprovedBy ||
-                    item.adjustmentMovementId ? (
+                    item.adjustmentMovementId ||
+                    item.adjustmentReason ? (
                       <div className="mt-2 space-y-1 text-xs text-muted-foreground">
                         {item.adjustmentQuantity !== null ? (
                           <p>
                             Ajuste aprovado:{' '}
                             {signedNumber(item.adjustmentQuantity)} {unit}
                           </p>
+                        ) : null}
+                        {item.adjustmentReason ? (
+                          <p>Motivo do ajuste: {item.adjustmentReason}</p>
                         ) : null}
                         {item.adjustmentApprovedBy ? (
                           <p>
@@ -676,8 +678,10 @@ export default function CountManagerView({
                 Itens não contados não serão zerados
               </p>
               <p>
-                Eles permanecem pendentes e a contagem fica em revisão se houver
-                pendências.
+                Eles permanecem pendentes e bloqueiam o fechamento mensal. A
+                contagem será validada — e ficará não editável — quando não
+                restarem itens contados ou em recontagem; depois disso os itens
+                pendentes não poderão mais ser contados.
               </p>
               <ul className="list-disc pl-5">
                 {pendingItems.map((item) => (
@@ -692,6 +696,10 @@ export default function CountManagerView({
               <p className="font-medium">
                 Itens com recontagem solicitada precisam ser recontados antes da
                 validação.
+              </p>
+              <p>
+                Enquanto houver itens em recontagem, a contagem fica em revisão
+                e não é validada definitivamente.
               </p>
               <ul className="list-disc pl-5">
                 {recountItems.map((item) => (

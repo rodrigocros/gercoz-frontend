@@ -171,6 +171,7 @@ export interface BlindCountItem {
   recountQuantity: number | null;
   notes: string | null;
   countedAt: string | null;
+  recountAt?: string | null;
 }
 
 export interface BlindCount {
@@ -215,6 +216,7 @@ export interface ManagerCountItem {
   adjustmentApprovedBy: string | null;
   adjustmentApprovedAt: string | null;
   adjustmentMovementId: string | null;
+  adjustmentReason: string | null;
   exclusionReason: string | null;
   notes: string | null;
   item: ManagerCountItemInfo | null;

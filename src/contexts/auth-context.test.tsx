@@ -25,6 +25,15 @@ function PartialProbe() {
   return <div>{partialToken ?? 'sem-partial'}</div>;
 }
 
+function InitProbe() {
+  const { isInitializing, isReady } = useAuth();
+  return (
+    <div>
+      {isInitializing ? 'inicializando' : 'pronto'}-{isReady ? 'ready' : 'not-ready'}
+    </div>
+  );
+}
+
 function fakeToken(payload: Record<string, unknown>) {
   return `x.${btoa(JSON.stringify(payload))}.y`;
 }
@@ -114,6 +123,18 @@ it('manda o accessToken capturado no logout do trocar empresa', async () => {
       { token: 'rt-1' },
       { headers: { Authorization: `Bearer ${access}` } },
     ),
+  );
+});
+
+it('marca a inicialização como concluída após restaurar a sessão', async () => {
+  render(
+    <AuthProvider>
+      <InitProbe />
+    </AuthProvider>,
+  );
+
+  await waitFor(() =>
+    expect(screen.getByText('pronto-ready')).toBeInTheDocument(),
   );
 });
 

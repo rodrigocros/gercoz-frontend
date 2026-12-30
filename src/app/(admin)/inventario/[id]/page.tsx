@@ -33,7 +33,7 @@ const CANCELABLE_STATUSES = ['OPEN', 'COUNTING', 'REVIEW'];
 export default function InventarioDetalhePage() {
   const params = useParams<{ id: string }>();
   const id = typeof params?.id === 'string' ? params.id : '';
-  const { user } = useAuth();
+  const { user, isInitializing } = useAuth();
   const role = user?.role;
 
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -49,6 +49,16 @@ export default function InventarioDetalhePage() {
     view,
   );
   const cancelCount = useCancelCount();
+
+  if (isInitializing) {
+    return (
+      <div className="p-6">
+        <p role="status" className="text-sm text-muted-foreground">
+          Carregando...
+        </p>
+      </div>
+    );
+  }
 
   if (!allowed) {
     return (

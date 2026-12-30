@@ -99,4 +99,39 @@ describe('SectorPolicies', () => {
       'Semanal',
     );
   });
+
+  it('oculta estado vazio quando as políticas falham ao carregar', () => {
+    (useSectorPolicies as jest.Mock).mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: true,
+      error: { response: { status: 500, data: { message: 'Erro ao carregar' } } },
+    });
+    render(<SectorPolicies />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Erro ao carregar');
+    expect(
+      screen.queryByText('Nenhuma política de setor cadastrada.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('limpa o sucesso ao editar setor ou alterar frequência', async () => {
+    const user = userEvent.setup();
+    render(<SectorPolicies />);
+
+    await user.type(screen.getByLabelText('Setor'), 'Geladeira');
+    await user.click(screen.getByRole('button', { name: 'Salvar política' }));
+    expect(await screen.findByText('Política salva')).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Editar política de Câmara fria' }),
+    );
+    expect(screen.queryByText('Política salva')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Salvar política' }));
+    expect(await screen.findByText('Política salva')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: 'Frequência' }));
+    await user.click(await screen.findByRole('option', { name: 'Diário' }));
+    expect(screen.queryByText('Política salva')).not.toBeInTheDocument();
+  });
 });

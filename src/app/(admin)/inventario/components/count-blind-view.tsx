@@ -20,6 +20,22 @@ interface CountBlindViewProps {
 
 const ACTIVE_STATUSES = ['OPEN', 'COUNTING', 'REVIEW'];
 
+const latestQuantity = (item: BlindCountItem): number | null =>
+  item.recountQuantity ?? item.countedQuantity;
+
+const hasCompletedRecount = (item: BlindCountItem): boolean =>
+  item.recountQuantity !== null || !!item.recountAt;
+
+const isRecountItem = (item: BlindCountItem): boolean =>
+  item.status === 'RECOUNT_REQUIRED' || item.recountQuantity !== null;
+
+const initialInputValue = (item: BlindCountItem): string => {
+  if (item.status !== 'COUNTED') return '';
+  const latest = latestQuantity(item);
+  if (latest === null) return '';
+  return String(latest).replace('.', ',');
+};
+
 export default function CountBlindView({ count }: CountBlindViewProps) {
   const countItem = useCountItem();
   const [values, setValues] = useState<Record<string, string>>({});
@@ -31,7 +47,7 @@ export default function CountBlindView({ count }: CountBlindViewProps) {
 
   const handleSave = async (item: BlindCountItem) => {
     const itemId = item.itemId;
-    const raw = (values[itemId] ?? '').trim();
+    const raw = (values[itemId] ?? initialInputValue(item)).trim();
     if (!raw) {
       setErrors((prev) => ({ ...prev, [itemId]: 'Informe a quantidade' }));
       return;
@@ -50,7 +66,7 @@ export default function CountBlindView({ count }: CountBlindViewProps) {
     }
 
     setErrors((prev) => ({ ...prev, [itemId]: null }));
-    const isRecount = item.status === 'RECOUNT_REQUIRED';
+    const isRecount = isRecountItem(item);
     const payload: CountItemInput & { id: string; itemId: string } = {
       id: count.id,
       itemId,
@@ -64,7 +80,11 @@ export default function CountBlindView({ count }: CountBlindViewProps) {
     setSavingId(itemId);
     try {
       await countItem.mutateAsync(payload);
-      setValues((prev) => ({ ...prev, [itemId]: '' }));
+      setValues((prev) => {
+        const next = { ...prev };
+        delete next[itemId];
+        return next;
+      });
       setNotes((prev) => ({ ...prev, [itemId]: '' }));
     } catch (error) {
       setErrors((prev) => ({
@@ -97,7 +117,10 @@ export default function CountBlindView({ count }: CountBlindViewProps) {
             countActive &&
             item.status !== 'VALIDATED' &&
             item.status !== 'EXCLUDED';
-          const isRecount = item.status === 'RECOUNT_REQUIRED';
+          const isRequestedRecount = item.status === 'RECOUNT_REQUIRED';
+          const completedRecount = hasCompletedRecount(item);
+          const effectiveQuantity = latestQuantity(item);
+          const inputValue = values[item.itemId] ?? initialInputValue(item);
           const itemError = errors[item.itemId];
           const saving = savingId === item.itemId;
 
@@ -119,18 +142,21 @@ export default function CountBlindView({ count }: CountBlindViewProps) {
                   <Badge variant="destructive">Não contado</Badge>
                 ) : null}
                 {item.status === 'COUNTED' ? (
-                  item.countedQuantity === 0 ? (
+                  effectiveQuantity === 0 ? (
                     <Badge className="bg-emerald-100 text-emerald-900 hover:bg-emerald-100">
                       0 (zero contado)
                     </Badge>
-                  ) : item.countedQuantity !== null ? (
+                  ) : effectiveQuantity !== null ? (
                     <Badge variant="secondary">
-                      Contado: {formatNumber(item.countedQuantity)}{' '}
+                      Contado: {formatNumber(effectiveQuantity)}{' '}
                       {item.unit ?? ''}
                     </Badge>
                   ) : (
                     <Badge variant="secondary">Contado</Badge>
                   )
+                ) : null}
+                {completedRecount ? (
+                  <Badge variant="outline">Recontado</Badge>
                 ) : null}
                 {item.status === 'RECOUNT_REQUIRED' ? (
                   <Badge variant="destructive">Recontagem solicitada</Badge>
@@ -144,18 +170,16 @@ export default function CountBlindView({ count }: CountBlindViewProps) {
               </div>
 
               {item.status === 'RECOUNT_REQUIRED' &&
-              item.countedQuantity !== null ? (
+              effectiveQuantity !== null ? (
                 <p className="text-sm text-muted-foreground">
-                  Contagem anterior: {formatNumber(item.countedQuantity)}{' '}
+                  Contagem anterior: {formatNumber(effectiveQuantity)}{' '}
                   {item.unit ?? ''}
                 </p>
               ) : null}
 
               {item.notes ? (
                 <p className="text-sm text-muted-foreground">
-                  {isRecount
-                    ? `Motivo da recontagem: ${item.notes}`
-                    : `Observação: ${item.notes}`}
+                  Observação/Motivo: {item.notes}
                 </p>
               ) : null}
 
@@ -171,7 +195,7 @@ export default function CountBlindView({ count }: CountBlindViewProps) {
                       placeholder="0"
                       className="h-11"
                       aria-invalid={!!itemError || undefined}
-                      value={values[item.itemId] ?? ''}
+                      value={inputValue}
                       onChange={(event) => {
                         const value = event.target.value;
                         setValues((prev) => ({
@@ -203,7 +227,7 @@ export default function CountBlindView({ count }: CountBlindViewProps) {
                     className="h-11"
                     disabled={saving}
                     aria-label={
-                      isRecount
+                      isRequestedRecount
                         ? `Salvar recontagem de ${item.name}`
                         : `Salvar contagem de ${item.name}`
                     }
@@ -211,7 +235,7 @@ export default function CountBlindView({ count }: CountBlindViewProps) {
                   >
                     {saving
                       ? 'Salvando...'
-                      : isRecount
+                      : isRequestedRecount
                         ? 'Salvar recontagem'
                         : 'Salvar contagem'}
                   </Button>

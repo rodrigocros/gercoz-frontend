@@ -68,6 +68,7 @@ const mockQuery = (data: ManagerCount | BlindCount) => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  window.history.replaceState({}, '', '/inventario/count-1');
   (useParams as jest.Mock).mockReturnValue({ id: 'count-1' });
   (useAuth as jest.Mock).mockReturnValue({ user: { role: 'ADMIN' } });
   (useCancelCount as jest.Mock).mockReturnValue({
@@ -154,6 +155,33 @@ describe('InventarioDetalhePage', () => {
       'Contagem já validada',
     );
     expect(mockRefetch).toHaveBeenCalled();
+  });
+
+  it('COOK ignora parâmetro ?view=manager na URL e continua em visão cega', () => {
+    window.history.replaceState(
+      {},
+      '',
+      '/inventario/count-1?view=manager',
+    );
+    (useAuth as jest.Mock).mockReturnValue({ user: { role: 'COOK' } });
+    mockQuery(blindCount);
+    render(<InventarioDetalhePage />);
+    expect(useInventoryCount).toHaveBeenCalledWith('count-1', 'blind');
+    expect(useInventoryCount).not.toHaveBeenCalledWith('count-1', 'manager');
+    expect(screen.getByTestId('blind-view')).toBeInTheDocument();
+    expect(screen.queryByTestId('manager-view')).not.toBeInTheDocument();
+  });
+
+  it('mostra carregamento durante inicialização da autenticação sem alerta de acesso restrito', () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: null,
+      isInitializing: true,
+      isReady: false,
+    });
+    render(<InventarioDetalhePage />);
+    expect(screen.getByText('Carregando...')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(useInventoryCount).toHaveBeenCalledWith('', 'blind');
   });
 
   it('mostra erro de carregamento e link de volta', () => {
