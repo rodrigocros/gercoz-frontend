@@ -11,6 +11,9 @@ import {
 } from '@/hooks/use-dashboard';
 import { extractApiError } from '@/lib/api-error';
 
+export const normalizePendingLink = (link: string): string =>
+  link.replace(/^\/inventario\/contagens\//, '/inventario/');
+
 export const PENDING_TYPE_LABELS: Record<PendingType, string> = {
   SEM_FICHA: 'Sem ficha',
   SEM_CUSTO: 'Sem custo cadastrado',
@@ -93,7 +96,7 @@ export default function PendingPanel() {
                       className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm"
                     >
                       <Link
-                        href={item.link}
+                        href={normalizePendingLink(item.link)}
                         className="whitespace-normal break-words font-medium text-blue-700 hover:underline"
                       >
                         {item.name}

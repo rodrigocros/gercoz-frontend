@@ -319,7 +319,9 @@ function DashboardContent() {
                   data-testid="kpi-sem-custo"
                   className="mt-1 whitespace-normal break-words text-xs text-muted-foreground"
                 >
-                  {noCostCount ?? 0} itens sem custo (fora das médias)
+                  {noCostCount ?? 0}{' '}
+                  {(noCostCount ?? 0) === 1 ? 'item' : 'itens'} sem custo
+                  (fora das médias)
                 </p>
               </CardContent>
             </Card>

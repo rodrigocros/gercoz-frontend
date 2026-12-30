@@ -234,7 +234,7 @@ describe('DashboardPage', () => {
     expect(screen.getByTestId('kpi-roi-medio')).toHaveTextContent('100,0%');
     expect(screen.getByTestId('kpi-margem-baixa')).toHaveTextContent('2');
     expect(screen.getByTestId('kpi-sem-custo')).toHaveTextContent(
-      '1 itens sem custo',
+      '1 item sem custo',
     );
     expect(
       screen.getByText('Custo zero = sem custo cadastrado, fora das médias'),
@@ -254,6 +254,14 @@ describe('DashboardPage', () => {
     );
   });
 
+  it('pluraliza a contagem de itens sem custo', () => {
+    mockQueries({ summary: { data: makeSummary({ noCostCount: 2 }) } });
+    render(<DashboardPage />);
+    expect(screen.getByTestId('kpi-sem-custo')).toHaveTextContent(
+      '2 itens sem custo (fora das médias)',
+    );
+  });
+
   it('não duplica Margem Baixa (sem valor repetido em badge)', () => {
     render(<DashboardPage />);
     expect(screen.getAllByText('Margem Baixa')).toHaveLength(1);
@@ -270,7 +278,7 @@ describe('DashboardPage', () => {
         .length,
     ).toBeGreaterThan(0);
     expect(screen.getByTestId('kpi-sem-custo')).toHaveTextContent(
-      '1 itens sem custo',
+      '1 item sem custo',
     );
 
     const waterCell = screen.getByRole('cell', { name: 'Água' });

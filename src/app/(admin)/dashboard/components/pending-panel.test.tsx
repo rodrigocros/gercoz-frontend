@@ -143,6 +143,38 @@ describe('PendingPanel', () => {
     );
   });
 
+  it('renderiza links reais do backend /inventario/:id e normaliza legado /inventario/contagens/:id', () => {
+    (useDashboardPending as jest.Mock).mockReturnValue({
+      data: [
+        makeGroup('DIVERGENCIA_INVENTARIO', 2, [
+          {
+            id: 'c1',
+            name: 'Contagem aberta',
+            link: '/inventario/c1',
+            detail: 'Contagem aberta',
+          },
+          {
+            id: 'c2',
+            name: 'Contagem legada',
+            link: '/inventario/contagens/c2',
+            detail: 'Divergência de 1 un',
+          },
+        ]),
+      ],
+      isLoading: false,
+      isError: false,
+    });
+
+    render(<PendingPanel />);
+
+    expect(
+      screen.getByRole('link', { name: 'Contagem aberta' }),
+    ).toHaveAttribute('href', '/inventario/c1');
+    expect(
+      screen.getByRole('link', { name: 'Contagem legada' }),
+    ).toHaveAttribute('href', '/inventario/c2');
+  });
+
   it('mostra estado vazio quando não há pendências', () => {
     (useDashboardPending as jest.Mock).mockReturnValue({
       data: allEmptyGroups(),
